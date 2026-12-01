@@ -70,6 +70,7 @@ export default function WhatsAppInbox(){
   const [pastRefs,setPastRefs]=useState(null); // clients given Ravin's number without Ravin being told
   const [manualText,setManualText]=useState("");
   const [fixProduct,setFixProduct]=useState("");
+  const [botNameInput,setBotNameInput]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [info,setInfo]=useState("");
@@ -382,6 +383,13 @@ export default function WhatsAppInbox(){
                 style={btn(BLUE,"#fff",{padding:"8px 12px",fontSize:13})}>Save</button>
             </div>
             {row(Boolean(setup.ravin_number),"Ravin's number",setup.ravin_number?`+${setup.ravin_number}`:"Not saved yet")}
+            <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginTop:8}}>
+              <input value={botNameInput} onChange={e=>setBotNameInput(e.target.value)} placeholder={setup.bot_name?`Bot name: ${setup.bot_name}`:"Bot name clients see, e.g. Paul"}
+                style={{flex:1,minWidth:160,padding:8,fontSize:14,borderRadius:6,border:"1px solid #ccc"}}/>
+              <button onClick={async()=>{ const r=await act("bot_name",{value:botNameInput},botNameInput.trim()?"Bot name saved":"Bot name removed"); if(r){ setBotNameInput(""); openSetup(); } }} disabled={busy||(!botNameInput.trim()&&!setup.bot_name)}
+                style={btn(BLUE,"#fff",{padding:"8px 12px",fontSize:13})}>{botNameInput.trim()||!setup.bot_name?"Save":"Remove name"}</button>
+            </div>
+            {row(Boolean(setup.bot_name),"Bot name",setup.bot_name||"No name yet: the bot introduces itself without a name")}
             {(()=>{
               const t=setup.templates||{};
               const label=(st)=>st==="missing"?"Not created yet":st?`Status: ${st}`:"Unknown";
@@ -520,6 +528,11 @@ export default function WhatsAppInbox(){
             </button>
           </div>
         )}
+        {(()=>{ const fu=(chats.find(x=>x.wa_id===selected)||{}).follow_up; return fu&&(
+          <div style={{background:LIGHT_ORANGE,border:`1px solid ${ORANGE}`,borderRadius:8,padding:"8px 10px",margin:"8px 0",display:"flex",gap:8,alignItems:"center"}}>
+            <div style={{flex:1,fontSize:13,color:"#5a3a00"}}>🔔 <b>Follow up:</b> {fu.note}</div>
+            <button disabled={busy} onClick={async()=>{ const r=await act("follow_up_done",{wa_id:selected},"✅ Done"); if(r) loadChats(); }} style={btn(ORANGE,"#fff",{padding:"6px 10px",fontSize:12})}>Done</button>
+          </div>); })()}
         <div style={{background:"#EFEAE2",borderRadius:10,padding:10,maxHeight:"55vh",overflowY:"auto"}}>
           {!chat&&<div style={{color:MID_GREY,padding:10}}>Loading…</div>}
           {chat&&chat.messages.length===0&&<div style={{color:MID_GREY,padding:10}}>No messages yet.</div>}
@@ -767,6 +780,7 @@ export default function WhatsAppInbox(){
               {c.last?(c.last.direction==="out"?"You: ":"")+(c.last.body||""):""}
             </div>
           </div>
+          {c.follow_up&&!c.pending&&<span style={{fontSize:11,fontWeight:700,color:ORANGE,whiteSpace:"nowrap"}}>🔔 follow up</span>}
           {c.pending&&<span style={{fontSize:11,fontWeight:700,color:c.needs_team?ORANGE:GREEN,whiteSpace:"nowrap"}}>{c.needs_team?"⚠️ check":"🤖 reply ready"}</span>}
           {c.unread>0&&<span style={{background:GREEN,color:"#fff",borderRadius:12,fontSize:11,fontWeight:700,padding:"2px 7px"}}>{c.unread}</span>}
         </button>

@@ -17,6 +17,7 @@ function siteUrl(req) {
 }
 
 async function listChats() {
+  const followUps = await getSetting("follow_ups", {});
   const [{ data: contacts, error }, { data: drafts }] = await Promise.all([
     db().from("wa_contacts").select("wa_id,name,profile_name,unread,bot_paused,is_staff,last_message_at")
       .not("last_message_at", "is", null).order("last_message_at", { ascending: false }).limit(200),
@@ -37,6 +38,7 @@ async function listChats() {
     last: lastBodies.get(c.wa_id) || null,
     pending: pending.has(c.wa_id),
     needs_team: Boolean(pending.get(c.wa_id)?.needs_team),
+    follow_up: followUps && followUps[c.wa_id] ? followUps[c.wa_id] : null,
   }));
 }
 
@@ -440,6 +442,7 @@ async function status(req) {
     out.examples = await getSetting("examples", []);
     out.ads = Object.entries(await getAds()).map(([key, a]) => ({ key, ...a })).sort((a, b) => String(b.first_seen || "").localeCompare(String(a.first_seen || "")));
     out.ravin_number = await getSetting("ravin_number", "");
+    out.bot_name = await getSetting("bot_name", "");
     out.auto_send = await autoSettings();
     out.sales_manager_number = await getSetting("sales_manager_number", "23058212040");
     out.owner_number = await getSetting("owner_number", "23057396517");
@@ -565,7 +568,7 @@ module.exports = async function handler(req, res) {
   const { action, wa_id: rawId, body, draft_id: draftId, value } = req.body || {};
   // Setup and everything in it belongs to the owner. Once an owner is set, other logins (e.g. Julien) are refused here,
   // not just shown no buttons. To give someone a part of Setup back, remove its action from this list.
-  const OWNER_ONLY = new Set(["status", "create_login", "team", "remove_login", "auto_send", "team_numbers", "staff_numbers", "ravin_number", "connect_webhook", "create_referral_template", "describe_ad", "delete_ad", "delete_example", "review_export", "catch_up", "missed_backlog", "past_referrals", "factory_reporters", "voice_test", "contact_client"]);
+  const OWNER_ONLY = new Set(["status", "create_login", "team", "remove_login", "auto_send", "team_numbers", "staff_numbers", "ravin_number", "connect_webhook", "create_referral_template", "describe_ad", "delete_ad", "delete_example", "review_export", "catch_up", "missed_backlog", "past_referrals", "factory_reporters", "voice_test", "contact_client", "bot_name"]);
   if (action === "claim_owner") {
     const st = await ownerState();
     if (st.set) return res.status(403).json({ error: st.emails.includes(who.email) ? "You are already the owner." : "An owner is already set." });
@@ -694,6 +697,16 @@ module.exports = async function handler(req, res) {
         // The team has now confirmed the ad, so the bot's reply goes out by itself (same hold rules as any other reply).
         const auto = await autoSend(waId, draft, { adPicked: true }).catch(() => null);
         return res.json({ ok: true, draft, auto });
+      }
+      case "follow_up_done": {
+        const list = await getSetting("follow_ups", {});
+        if (list && list[waId]) { delete list[waId]; await setSetting("follow_ups", list); }
+        return res.json({ ok: true });
+      }
+      case "bot_name": {
+        const name = String(value || "").replace(/[^\p{L}\p{N} .'-]/gu, "").trim().slice(0, 30);
+        await setSetting("bot_name", name);
+        return res.json({ ok: true, bot_name: name });
       }
       case "pause_contact":
         await db().from("wa_contacts").update({ bot_paused: Boolean(value) }).eq("wa_id", waId);

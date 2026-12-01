@@ -57,7 +57,6 @@ async function holdReason(waId, row, now = new Date(), opts = {}) {
   const order = quotes.length === 1 ? await approvedOrder(waId) : null;
   if (!String(row.body || "").trim() && !quotes.length && !x.attach && !(x.photos || []).length) return "nothing to send";
   if (quotes.length && !order) return "quotation (approve it and choose the bank details)";
-  if (!order && hasEstimate(row.body)) return "price estimate for the client's area";
   const h = mauritiusHour(now);
   if (h >= 23 || h < 7) return "night (chat hours end at 11 p.m.)";
   const { data } = await db().from("wa_messages").select("direction,source,type,sent_at").eq("wa_id", waId).order("sent_at", { ascending: false }).limit(60);

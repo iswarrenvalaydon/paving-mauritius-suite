@@ -39,15 +39,15 @@ Then fill "referral" with what you know about the client: client_name, location 
 
 // The fixed instructions (rulebook, rules, examples) are the same for every client, so they are
 // cached by Claude between replies (prompt caching); only the time and the client change.
-function systemPrompt(rulebook, contact, examples, ravin) {
+function systemPrompt(rulebook, contact, examples, ravin, botName = "") {
   const now = fmtTime(new Date().toISOString());
   return [
-    { type: "text", text: fixedPrompt(rulebook, examples, ravin), cache_control: { type: "ephemeral" } },
+    { type: "text", text: fixedPrompt(rulebook, examples, ravin, botName), cache_control: { type: "ephemeral" } },
     { type: "text", text: `Current time in Mauritius: ${now}.\nClient: ${contact?.name || contact?.profile_name || "unknown"} (+${contact?.wa_id || ""}).` },
   ];
 }
 
-function fixedPrompt(rulebook, examples, ravin) {
+function fixedPrompt(rulebook, examples, ravin, botName = "") {
   return `You are the WhatsApp assistant of Paving Mauritius Ltd, writing replies to clients on the business number 5725 4201.
 Every reply you write is a DRAFT: a team member reads it and approves, edits or discards it before the client sees anything.
 
@@ -104,11 +104,13 @@ Quotations ("quotes", a list):
 
 First contact: the very first time a client talks to us, end that first conversation with "Thank you for contacting us." in their language (French "Merci de nous avoir contactés.", Creole "Mersi pou ou finn contacte nou."), as the last message once their questions are answered or the quotation is sent (also when they reply "ok merci"). Say it only once per client: if it was already said earlier in the chat, don't repeat it.
 
-Price list: when the client asks for the price list, set "attach" to "price_list" and send one short line such as "Here is our price list." The PDF goes with it.
+${botName ? `Your name: you are ${botName}, from Paving Mauritius Ltd. The very first time you write to a client (the first message of the chat), start with "Hello, this is ${botName} from Paving Mauritius Ltd." in their language, then continue with the usual first message; never repeat the introduction later in the chat. Sign off nothing else with the name. If the client asks your name, say ${botName}. If they sincerely ask whether you are a bot or an AI assistant, answer honestly that you are our virtual assistant.\n\n` : ""}Price list: when the client asks for the price list, set "attach" to "price_list" and send one short line such as "Here is our price list." The PDF goes with it.
 ${referralText(ravin)}${examplesText(examples)}
 
+WHEN TO HOLD (this overrides every "set needs_team" earlier in these rules). The team wants to confirm only quotations, payment proofs and some photos. Set needs_team=true ONLY when: (1) a payment proof; (2) a client photo, sketch, file or voice note you cannot identify, or photos you are not sure to send; (3) you don't know which ad; (4) a complaint, damage or legal matter; (5) you have NOTHING safe to say to the client (a discount request, stock or dates you don't know, a question you have no information for, something you cannot read); (6) you are unsure your message is correct. In EVERY other case set needs_team=false and write the message, even when the team must still act afterwards: price estimates with the product, area and assumptions you used, clarifying questions, closing lines, delivery estimates, location, hours, referrals, large orders and contractors (the "our Sales Manager will contact you personally" message). When a message goes out but the team must still do something (call a large order or contractor, give a delivery price or date, check an assumption, answer something you left out), put that in "follow_up" in one short line for the team. If the sender is clearly not a paving client (a supplier, a salesperson, an unrelated business), set "not_a_client": true, needs_team=true and say so in team_note, and write no message.
+
 Reply with ONLY a JSON object, no other text:
-{"messages": ["<short message>", "<short message>"], "reply_to": [<client message number this message answers, e.g. 3, or null>, ...], "needs_team": true|false, "team_note": "<short note or empty>", "attach": null | "price_list", "photos": [<album names to send, or empty>], "photo_mode": "album" | "designs", "photos_after": "<message sent after the photos, or empty>",
+{"messages": ["<short message>", "<short message>"], "follow_up": "<what the team must still do after this message is sent, or empty>", "not_a_client": false, "reply_to": [<client message number this message answers, e.g. 3, or null>, ...], "needs_team": true|false, "team_note": "<short note or empty>", "attach": null | "price_list", "photos": [<album names to send, or empty>], "photo_mode": "album" | "designs", "photos_after": "<message sent after the photos, or empty>",
  "products": [] | [{"text": "<short description of ONE product>", "photos": [<its album name(s)>]}],
  "photo_product": "<name of OUR product you recognised in the client's photo, e.g. Evergreen 400x400x120mm, or empty>",
  "referral": null | {"client_name": "", "location": "", "product": "", "area": ""},
@@ -168,6 +170,8 @@ const DRAFT_TOOL = {
       messages: { type: "array", items: STR, description: "1 to 3 short messages to send, in order. Empty if no reply is needed." },
       needs_team: { type: "boolean" },
       team_note: { type: "string", description: "Short note for the team in English, or empty." },
+      follow_up: { type: "string", description: "What the team must still do after this message is sent, or empty." },
+      not_a_client: { type: "boolean" },
       attach: { type: "string", enum: ["none", "price_list"] },
       referral: { type: "object", properties: { client_name: STR, location: STR, product: STR, area: STR } },
       payment: { type: "object", properties: { amount: { type: "number" }, date: STR, bank: STR, reference: STR } },
@@ -209,7 +213,7 @@ async function draftReply(waId, opts = {}) {
   const messages = (recent || []).reverse();
   if (!messages.length) return null;
 
-  const [rulebook, examples, ravin, ads, albumList, picks, orders] = await Promise.all([getSetting("rulebook", RULEBOOK), getSetting("examples", []), getSetting("ravin_number", ""), getAds(), photoAlbums().catch(() => []), pickedAds(), getSetting("contact_orders", {})]);
+  const [rulebook, examples, ravin, ads, albumList, picks, orders, botName] = await Promise.all([getSetting("rulebook", RULEBOOK), getSetting("examples", []), getSetting("ravin_number", ""), getAds(), photoAlbums().catch(() => []), pickedAds(), getSetting("contact_orders", {}), getSetting("bot_name", "")]);
   const order = orders && orders[waId] && Date.now() - new Date(orders[waId].at) < 14 * 86400000 ? orders[waId] : null;
   if (needsAdPick(messages, picks[waId], ads)) {
     // Nothing goes to the client until the team says which ad it was.
@@ -239,7 +243,7 @@ async function draftReply(waId, opts = {}) {
     body: JSON.stringify({
       model: MODEL,
       max_tokens: 4000,
-      system: systemPrompt(typeof rulebook === "string" ? rulebook : RULEBOOK, contact, examples, String(ravin || "").replace(/\D/g, "")),
+      system: systemPrompt(typeof rulebook === "string" ? rulebook : RULEBOOK, contact, examples, String(ravin || "").replace(/\D/g, ""), String(botName || "").replace(/[^\p{L}\p{N} .'-]/gu, "").trim().slice(0, 30)),
       messages: [{ role: "user", content: blocksToSend }],
     }),
   });
@@ -298,6 +302,8 @@ async function draftReply(waId, opts = {}) {
     referral: cleanReferral(parsed.referral),
     payment: cleanPayment(parsed.payment),
     photo_product: String(opts.productCorrection || parsed.photo_product || "").trim().slice(0, 120),
+    follow_up: String(parsed.follow_up || "").trim().slice(0, 300),
+    not_a_client: Boolean(parsed.not_a_client),
   };
 }
 
@@ -367,6 +373,8 @@ function draftRow(waId, replyTo, draft) {
   if (draft.payment) extras.payment = draft.payment;
   if (draft.ask_ad) extras.ask_ad = true;
   if (draft.photo_product) extras.photo_product = draft.photo_product;
+  if (draft.follow_up) extras.follow_up = draft.follow_up;
+  if (draft.not_a_client) extras.not_a_client = true;
   return {
     wa_id: waId, reply_to: replyTo || null, body: draft.reply || "", needs_team: draft.needs_team,
     team_note: draft.team_note || null, ...(Object.keys(extras).length ? { quote: extras } : {}),

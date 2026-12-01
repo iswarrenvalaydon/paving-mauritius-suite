@@ -107,6 +107,14 @@ async function insertDraft(row) {
     res = await db().from("wa_drafts").insert({ ...rest, team_note: [rest.team_note, quote ? "A quotation was prepared but could not be saved: add the quote column in Supabase." : ""].filter(Boolean).join(" ") || null }).select().single();
   }
   if (res.error) throw res.error;
+  // Sent-anyway handovers (large order, delivery price...) stay visible to the team as a "follow up" until they tap Done.
+  try {
+    if (row.quote && row.quote.follow_up && !row.needs_team) {
+      const list = await getSetting("follow_ups", {});
+      await setSetting("follow_ups", { ...(list && typeof list === "object" ? list : {}), [row.wa_id]: { at: new Date().toISOString(), note: String(row.quote.follow_up).slice(0, 300) } });
+    }
+    if (row.quote && row.quote.not_a_client) await db().from("wa_contacts").update({ bot_paused: true }).eq("wa_id", row.wa_id);
+  } catch { /* the marker is a convenience; never block the draft */ }
   return res.data;
 }
 
