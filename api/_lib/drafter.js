@@ -230,10 +230,16 @@ async function draftReply(waId, opts = {}) {
   const [rulebook, examples, ravin, ads, albumList, picks, orders, botName, lessons] = await Promise.all([getSetting("rulebook", RULEBOOK), getSetting("examples", []), getSetting("ravin_number", ""), getAds(), photoAlbums().catch(() => []), pickedAds(), getSetting("contact_orders", {}), getSetting("bot_name", ""), getSetting("lessons", [])]);
   const order = orders && orders[waId] && Date.now() - new Date(orders[waId].at) < 14 * 86400000 ? orders[waId] : null;
   if (needsAdPick(messages, picks[waId], ads)) {
-    // Nothing goes to the client until the team says which ad it was.
+    // WhatsApp didn't pass the ad on: don't block. Send a general greeting asking for the measurements,
+    // and leave the team a note to say which ad it was if the client's next message needs it.
+    const fr = messages.some((m) => m.direction === "in" && /\b(bonjour|bonsoir|merci|prix|svp|s'il|combien|je |vous|dalle|pav[ée]s?)\b/i.test(String(m.body || "")));
     return {
-      reply: "", needs_team: true, quote: null, quotes: [], attach: null, photos: [], photo_mode: "album", photos_after: "", referral: null, payment: null, ask_ad: true,
-      team_note: "📢 Which ad did this client come from? WhatsApp didn't pass the first message on. Check it on the business phone, then tap the ad below and the bot writes the reply.",
+      reply: fr
+        ? "Bonjour, merci de votre intérêt pour nos produits de pavage.\n---\nConnaissez-vous les dimensions (la surface en m²) ? Je peux vous préparer un devis."
+        : "Hello, thank you for your interest in our paving products.\n---\nDo you know the measurements (the area in m²)? I can prepare a quotation for you.",
+      needs_team: false, quote: null, quotes: [], attach: null, photos: [], photo_mode: "album", photos_after: "", referral: null, payment: null, ask_ad: false,
+      follow_up: "Ad unknown (WhatsApp did not pass it on). If the client's next message depends on the ad, pick the ad in the chat.",
+      team_note: "",
     };
   }
   const ad = resolveAd(messages, picks[waId], ads);
@@ -305,7 +311,7 @@ async function draftReply(waId, opts = {}) {
   return {
     product_photos: byProduct ? productRows.map((r) => r.photos) : null,
     reply: byProduct ? productRows.map((r) => r.text).join(MESSAGE_BREAK) : parts.join(MESSAGE_BREAK), // with a quote, these go out after the PDF
-    needs_team: Boolean(parsed.needs_team) || (adUnknown && !ordered),
+    needs_team: Boolean(parsed.needs_team),
     team_note: [adUnknown && !ordered ? "📢 New ad: tell the bot what's in it (box above), then it can quote." : "", String(parsed.team_note || "").trim()].filter(Boolean).join(" "),
     quote,
     quotes,

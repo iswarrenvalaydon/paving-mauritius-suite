@@ -65,7 +65,7 @@ async function holdReason(waId, row, now = new Date(), opts = {}) {
   for (const m of list) {
     if (m.direction === "out") break;
     // After the team picked the ad, the ad click itself (sent as an "unsupported" message) is not a client photo or voice note.
-    if (opts.adPicked && m.type === "unsupported") continue;
+    if ((opts.adPicked || /^Ad unknown/.test(String(x.follow_up || ""))) && m.type === "unsupported") continue;
     // The team has read the photo, file or voice note and explained it to the bot.
     if (opts.teamTold && MEDIA.includes(m.type)) continue;
     // A voice note can't be read by the bot, so it always waits. A photo or file waits only while it is the client's newest message:
