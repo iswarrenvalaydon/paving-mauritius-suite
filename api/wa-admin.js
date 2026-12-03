@@ -4,7 +4,7 @@ const { splitReply, replyTarget, db, hookToken, missedCallToken, safeEqual, d360
 const { draftReply, draftRow } = require("./_lib/drafter");
 const { autoSettings, autoSend } = require("./_lib/autosend");
 const { ownerState, isOwnerEmail, transcribe, parseCommand, contactClient } = require("./_lib/owner");
-const { getAds, describeAd, deleteAd, pickedAds, pickAd, resolveAd } = require("./_lib/ads");
+const { groupAds, getAds, describeAd, deleteAd, pickedAds, pickAd, resolveAd } = require("./_lib/ads");
 const { albums, addPhoto, deletePhoto, getPhotos, albumPhotos, knownAlbums } = require("./_lib/photos");
 const { TEMPLATES, tplText, prettyNumber, storeOut, notifySalesManager, sendLayerTemplate, getReferral, notifyRavin, mentionsRavin, autoRefer, pastRavinMentions } = require("./_lib/referrals");
 
@@ -440,7 +440,7 @@ async function status(req) {
     out.bot_enabled = await getSetting("bot_enabled", true);
     out.staff_numbers = await getSetting("staff_numbers", []);
     out.examples = await getSetting("examples", []);
-    out.ads = Object.entries(await getAds()).map(([key, a]) => ({ key, ...a })).sort((a, b) => String(b.first_seen || "").localeCompare(String(a.first_seen || "")));
+    out.ads = groupAds(await getAds());
     out.ravin_number = await getSetting("ravin_number", "");
     out.bot_name = await getSetting("bot_name", "");
     out.auto_send = await autoSettings();

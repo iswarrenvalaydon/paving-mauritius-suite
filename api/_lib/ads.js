@@ -44,6 +44,26 @@ function describedByText(text, ads) {
   return null;
 }
 
+// Same text (start of the text matches) = the same ad, whatever its ID.
+function sameText(a, b) {
+  const x = norm(a), y = norm(b);
+  const p = Math.min(x.length, y.length);
+  return p >= 20 && x.slice(0, p) === y.slice(0, p);
+}
+
+// One entry per ad text, for the Setup list: prefers the described one, else the newest. "keys" lists every ID of that ad.
+function groupAds(ads) {
+  const groups = [];
+  const entries = Object.entries(ads || {}).filter(([, a]) => a).sort((x, y) => String(y[1].first_seen || "").localeCompare(String(x[1].first_seen || "")));
+  for (const [key, a] of entries) {
+    const g = groups.find((g) => sameText(g.label, a.label));
+    if (!g) { groups.push({ key, ...a, keys: [key] }); continue; }
+    g.keys.push(key);
+    if (!g.design && a.design) Object.assign(g, { ...a, key, keys: g.keys });
+  }
+  return groups;
+}
+
 // The ad the client most recently came from (messages oldest first).
 function latestAd(messages) {
   for (let i = (messages || []).length - 1; i >= 0; i--) {
@@ -71,6 +91,7 @@ async function noteAd(r) {
     if (img && ads[key].image !== img) { ads[key] = { ...ads[key], image: img }; await setSetting("ads", ads); }
     return;
   }
+  if (Object.values(ads).some((a) => a && sameText(a.label, adText(r)))) return; // same ad, new ID: nothing new to save
   const same = describedByText(adText(r), ads);
   ads[key] = { label: adText(r) || clean(r.source_url) || "Facebook ad", url: clean(r.source_url), design: same ? same.ad.design : "", image: img, first_seen: new Date().toISOString() };
   await setSetting("ads", ads);
@@ -81,13 +102,16 @@ async function describeAd(key, design, extra = {}) {
   const ads = await getAds();
   const prev = ads[key] || { label: clean(extra.label) || "Facebook ad", url: clean(extra.url), first_seen: new Date().toISOString() };
   ads[key] = { ...prev, design: clean(design).slice(0, 500), updated_at: new Date().toISOString() };
+  for (const k of Object.keys(ads)) if (k !== key && ads[k] && sameText(ads[k].label, ads[key].label)) ads[k] = { ...ads[k], design: ads[key].design, updated_at: ads[key].updated_at };
   await setSetting("ads", ads);
   return ads[key];
 }
 
 async function deleteAd(key) {
   const ads = await getAds();
+  const label = ads[key] && ads[key].label;
   delete ads[key];
+  if (label) for (const k of Object.keys(ads)) if (ads[k] && sameText(ads[k].label, label)) delete ads[k];
   await setSetting("ads", ads);
 }
 
@@ -143,4 +167,4 @@ function adPrompt(ad, info) {
   return `This client came from our Facebook ad "${ad.label}", but the team hasn't told you yet what this ad's picture shows. For a first reply, thank them and ask for their measurements as usual (name the product only as the ad text does). If they have already sent measurements, don't ask the client which slab, size or colour: give the area and set needs_team so the team can tell you what the ad shows.`;
 }
 
-module.exports = { adKey, adText, adFromBody, latestAd, getAds, noteAd, describeAd, deleteAd, adPrompt, pickedAds, pickAd, resolveAd, needsAdPick };
+module.exports = { groupAds, adKey, adText, adFromBody, latestAd, getAds, noteAd, describeAd, deleteAd, adPrompt, pickedAds, pickAd, resolveAd, needsAdPick };
