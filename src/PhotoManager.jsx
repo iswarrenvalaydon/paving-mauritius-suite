@@ -19,7 +19,7 @@ const OTHER="Other…";
 const btn=(bg,fg,extra={})=>({background:bg,color:fg,border:"none",borderRadius:8,padding:"8px 12px",cursor:"pointer",fontWeight:600,fontSize:13,...extra});
 
 // Shrinks a photo to at most 1600 px wide/high as a JPEG, so uploads are quick and WhatsApp-friendly.
-function shrink(file){
+export function shrink(file){
   return new Promise((resolve,reject)=>{
     const img=new window.Image();
     const url=URL.createObjectURL(file);

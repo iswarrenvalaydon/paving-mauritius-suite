@@ -88,7 +88,7 @@ async function noteAd(r) {
   const img = /^https:\/\//.test(String(r.image_url || "")) ? String(r.image_url) : "";
   if (ads[key]) {
     // Keep the ad's own picture (when WhatsApp passes it) so the bot can compare client photos with it.
-    if (img && ads[key].image !== img) { ads[key] = { ...ads[key], image: img }; await setSetting("ads", ads); }
+    if (img && !ads[key].image_manual && ads[key].image !== img) { ads[key] = { ...ads[key], image: img }; await setSetting("ads", ads); }
     return;
   }
   if (Object.values(ads).some((a) => a && sameText(a.label, adText(r)))) return; // same ad, new ID: nothing new to save
@@ -103,6 +103,15 @@ async function describeAd(key, design, extra = {}) {
   const prev = ads[key] || { label: clean(extra.label) || "Facebook ad", url: clean(extra.url), first_seen: new Date().toISOString() };
   ads[key] = { ...prev, design: clean(design).slice(0, 500), updated_at: new Date().toISOString() };
   for (const k of Object.keys(ads)) if (k !== key && ads[k] && sameText(ads[k].label, ads[key].label)) ads[k] = { ...ads[k], design: ads[key].design, updated_at: ads[key].updated_at };
+  await setSetting("ads", ads);
+  return ads[key];
+}
+
+// The picture of an ad uploaded by the team: kept for every ID of the same ad, never replaced by WhatsApp's short-lived link.
+async function setAdImage(key, url) {
+  const ads = await getAds();
+  if (!ads[key]) throw new Error("That ad isn't in the list any more");
+  for (const k of Object.keys(ads)) if (k === key || (ads[k] && sameText(ads[k].label, ads[key].label))) ads[k] = { ...ads[k], image: url, image_manual: true };
   await setSetting("ads", ads);
   return ads[key];
 }
@@ -167,4 +176,4 @@ function adPrompt(ad, info) {
   return `This client came from our Facebook ad "${ad.label}", but the team hasn't told you yet what this ad's picture shows. For a first reply, thank them and ask for their measurements as usual (name the product only as the ad text does). If they have already sent measurements, don't ask the client which slab, size or colour: give the area and set needs_team so the team can tell you what the ad shows.`;
 }
 
-module.exports = { groupAds, adKey, adText, adFromBody, latestAd, getAds, noteAd, describeAd, deleteAd, adPrompt, pickedAds, pickAd, resolveAd, needsAdPick };
+module.exports = { setAdImage, groupAds, adKey, adText, adFromBody, latestAd, getAds, noteAd, describeAd, deleteAd, adPrompt, pickedAds, pickAd, resolveAd, needsAdPick };

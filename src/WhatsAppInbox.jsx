@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import QuoteEditor from "./QuoteEditor";
-import PhotoManager from "./PhotoManager";
+import PhotoManager, { shrink } from "./PhotoManager";
 import { supabase } from "./supabaseClient";
 
 // WhatsApp tab: chats on 5725 4201, the bot's suggested replies, and approve / edit / discard.
@@ -451,6 +451,13 @@ export default function WhatsAppInbox(){
                 <div key={a.key} style={{border:`1px solid ${a.design?"#eee":ORANGE}`,borderRadius:8,padding:8,marginBottom:6,fontSize:12}}>
                   <div><b>{a.label}</b>{a.url&&<> · <a href={a.url} target="_blank" rel="noreferrer">open</a></>}</div>
                   {!a.design&&<div style={{color:ORANGE}}>The bot doesn't know what this ad shows yet.</div>}
+                  <div style={{display:"flex",alignItems:"center",gap:8,marginTop:4,flexWrap:"wrap"}}>
+                    {a.image&&<img src={a.image} alt="ad" style={{width:56,height:56,objectFit:"cover",borderRadius:6,border:"1px solid #ddd"}}/>}
+                    <label style={{fontSize:12,color:BLUE,cursor:"pointer"}}>
+                      📷 {a.image?"Replace the ad's photo":"Upload the ad's photo"}
+                      <input type="file" accept="image/*" disabled={busy} style={{display:"none"}} onChange={async(e)=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(!f) return; try{ const data=await shrink(f); const r=await act("ad_photo",{key:a.key,data,mime:"image/jpeg"},"Ad photo saved"); if(r) openSetup(); }catch(err){ setError(err.message); } }}/>
+                    </label>
+                  </div>
                   <textarea value={v} onChange={e=>setAdEdits({...adEdits,[a.key]:e.target.value})} rows={2} placeholder="e.g. 600x300 Light Grey + 300x300 Dark Grey design"
                     style={{width:"100%",boxSizing:"border-box",padding:6,fontSize:13,borderRadius:6,border:"1px solid #ccc",marginTop:4}}/>
                   <div style={{display:"flex",gap:6,marginTop:4}}>

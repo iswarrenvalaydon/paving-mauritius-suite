@@ -4,8 +4,8 @@ const { splitReply, replyTarget, db, hookToken, missedCallToken, safeEqual, d360
 const { draftReply, draftRow } = require("./_lib/drafter");
 const { autoSettings, autoSend } = require("./_lib/autosend");
 const { ownerState, isOwnerEmail, transcribe, parseCommand, contactClient } = require("./_lib/owner");
-const { groupAds, getAds, describeAd, deleteAd, pickedAds, pickAd, resolveAd } = require("./_lib/ads");
-const { albums, addPhoto, deletePhoto, getPhotos, albumPhotos, knownAlbums } = require("./_lib/photos");
+const { setAdImage, groupAds, getAds, describeAd, deleteAd, pickedAds, pickAd, resolveAd } = require("./_lib/ads");
+const { uploadPlainImage, albums, addPhoto, deletePhoto, getPhotos, albumPhotos, knownAlbums } = require("./_lib/photos");
 const { TEMPLATES, tplText, prettyNumber, storeOut, notifySalesManager, sendLayerTemplate, getReferral, notifyRavin, mentionsRavin, autoRefer, pastRavinMentions } = require("./_lib/referrals");
 
 const digits = (s) => String(s || "").replace(/\D/g, "");
@@ -568,7 +568,7 @@ module.exports = async function handler(req, res) {
   const { action, wa_id: rawId, body, draft_id: draftId, value } = req.body || {};
   // Setup and everything in it belongs to the owner. Once an owner is set, other logins (e.g. Julien) are refused here,
   // not just shown no buttons. To give someone a part of Setup back, remove its action from this list.
-  const OWNER_ONLY = new Set(["status", "create_login", "team", "remove_login", "auto_send", "team_numbers", "staff_numbers", "ravin_number", "connect_webhook", "create_referral_template", "describe_ad", "delete_ad", "delete_example", "review_export", "catch_up", "missed_backlog", "past_referrals", "factory_reporters", "voice_test", "contact_client", "bot_name", "clear_backlog", "discard_all_pending"]);
+  const OWNER_ONLY = new Set(["status", "create_login", "team", "remove_login", "auto_send", "team_numbers", "staff_numbers", "ravin_number", "connect_webhook", "create_referral_template", "describe_ad", "delete_ad", "delete_example", "review_export", "catch_up", "missed_backlog", "past_referrals", "factory_reporters", "voice_test", "contact_client", "bot_name", "clear_backlog", "discard_all_pending", "ad_photo"]);
   if (action === "claim_owner") {
     const st = await ownerState();
     if (st.set) return res.status(403).json({ error: st.emails.includes(who.email) ? "You are already the owner." : "An owner is already set." });
@@ -681,6 +681,12 @@ module.exports = async function handler(req, res) {
         const draft = await redraft(waId, { teamTold: told });
         const auto = await autoSend(waId, draft, { adPicked: true, teamTold: true }).catch(() => null);
         return res.json({ ok: true, heard: told, draft, auto });
+      }
+      case "ad_photo": {
+        // The team uploads the picture of a Facebook ad: the bot compares client photos with it and knows the ad's design.
+        const url = await uploadPlainImage("ads", req.body.data, req.body.mime);
+        const ad = await setAdImage(String(req.body.key || ""), url);
+        return res.json({ ok: true, image: ad.image });
       }
       case "discard_all_pending": {
         // Remove every suggestion still waiting for approval (chats we decided not to answer). Nothing is sent.

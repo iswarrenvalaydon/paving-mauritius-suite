@@ -65,6 +65,20 @@ async function addPhoto(album, base64, mime = "image/jpeg") {
   return photo;
 }
 
+// Uploads a picture that is not a product photo (e.g. a Facebook ad's picture) and returns its public link.
+async function uploadPlainImage(folder, base64, mime = "image/jpeg") {
+  const raw = String(base64 || "").replace(/^data:[^,]*,/, "");
+  const bytes = Buffer.from(raw, "base64");
+  if (!bytes.length) throw new Error("The photo is empty");
+  if (bytes.length > 5 * 1024 * 1024) throw new Error("The photo is too big (5 MB max)");
+  await ensureBucket();
+  const ext = /png/i.test(mime) ? "png" : "jpg";
+  const path = `_${slug(folder)}/${Date.now()}-${crypto.randomBytes(3).toString("hex")}.${ext}`;
+  const { error } = await db().storage.from(BUCKET).upload(path, bytes, { contentType: /png/i.test(mime) ? "image/png" : "image/jpeg", upsert: false });
+  if (error) throw new Error(`Upload failed: ${error.message}`);
+  return db().storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
 async function deletePhoto(id) {
   if (String(id).startsWith("seed-")) {
     const hidden = await getSetting("photos_hidden", []);
@@ -95,4 +109,4 @@ async function knownAlbums(names, max = 2) {
   return out.slice(0, max);
 }
 
-module.exports = { BUCKET, MAX_PER_ALBUM, getPhotos, albums, addPhoto, deletePhoto, albumPhotos, knownAlbums };
+module.exports = { BUCKET, MAX_PER_ALBUM, getPhotos, albums, addPhoto, uploadPlainImage, deletePhoto, albumPhotos, knownAlbums };
