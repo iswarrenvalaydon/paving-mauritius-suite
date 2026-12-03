@@ -460,7 +460,8 @@ export default function WhatsAppInbox(){
               );
             })}
 
-            <div style={{marginTop:18,fontWeight:700,color:BLUE,fontSize:14}}>What the bot learned from your corrections</div>
+            <details style={{marginTop:18,border:"1px solid #ddd",borderRadius:8,padding:"6px 10px",background:"#fafafa"}}>
+              <summary style={{cursor:"pointer",fontWeight:700,color:BLUE,fontSize:14}}>🧠 What the bot learned from your corrections ({(setup.examples||[]).length})</summary>
             <div style={{fontSize:12,color:MID_GREY,marginBottom:6}}>When you change a suggestion before sending, the bot keeps the example and follows it for all clients. Delete any that shouldn't become a habit.</div>
             {(!setup.examples||!setup.examples.length)&&<div style={{fontSize:13,color:MID_GREY}}>None yet.</div>}
             {(setup.examples||[]).slice().reverse().map(ex=>(
@@ -472,6 +473,7 @@ export default function WhatsAppInbox(){
                   style={btn("#fff","#B00020",{border:"1px solid #B00020",padding:"4px 10px",fontSize:12,marginTop:4})}>Delete</button>
               </div>
             ))}
+            </details>
             <div style={{marginTop:16,fontSize:12,color:MID_GREY}}>
               Staff numbers (no bot replies): {(setup.staff_numbers||[]).map(n=>"+"+n).join(", ")||"none"}
             </div>
