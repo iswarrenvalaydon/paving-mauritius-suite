@@ -437,9 +437,13 @@ export default function WhatsAppInbox(){
             )}
             <div style={{fontSize:12,color:MID_GREY,marginTop:4}}>Keep this link private. Missed WhatsApp calls: a second macro with trigger <b>Notification Received</b> (WhatsApp Business, text contains "Missed") and the same link with <b>[notification_title]</b> at the end and <b>&amp;kind=whatsapp</b>.</div>
 
-            <PhotoManager api={api}/>
+            <details style={{marginTop:18,border:"1px solid #ddd",borderRadius:8,padding:"6px 10px",background:"#fafafa"}}>
+              <summary style={{cursor:"pointer",fontWeight:700,color:BLUE,fontSize:14}}>📷 Product photos</summary>
+              <PhotoManager api={api}/>
+            </details>
 
-            <div style={{marginTop:18,fontWeight:700,color:BLUE,fontSize:14}}>Facebook ads</div>
+            <details style={{marginTop:18,border:"1px solid #ddd",borderRadius:8,padding:"6px 10px",background:"#fafafa"}}>
+              <summary style={{cursor:"pointer",fontWeight:700,color:BLUE,fontSize:14}}>📢 Facebook ads ({(setup.ads||[]).length})</summary>
             <div style={{fontSize:12,color:MID_GREY,marginBottom:6}}>Ads clients have come from. Tell the bot what each one shows, and it quotes that for every client from the ad.</div>
             {(!setup.ads||!setup.ads.length)&&<div style={{fontSize:13,color:MID_GREY}}>No clients from ads yet.</div>}
             {(setup.ads||[]).map(a=>{
@@ -459,6 +463,7 @@ export default function WhatsAppInbox(){
                 </div>
               );
             })}
+            </details>
 
             <details style={{marginTop:18,border:"1px solid #ddd",borderRadius:8,padding:"6px 10px",background:"#fafafa"}}>
               <summary style={{cursor:"pointer",fontWeight:700,color:BLUE,fontSize:14}}>🧠 What the bot learned from your corrections ({(setup.examples||[]).length})</summary>
