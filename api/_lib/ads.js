@@ -112,6 +112,16 @@ async function setAdImage(key, url) {
   const ads = await getAds();
   if (!ads[key]) throw new Error("That ad isn't in the list any more");
   for (const k of Object.keys(ads)) if (k === key || (ads[k] && sameText(ads[k].label, ads[key].label))) ads[k] = { ...ads[k], image: url, image_manual: true };
+  for (const k of Object.keys(ads)) if (ads[k]) ads[k] = { ...ads[k], current: k === key || sameText(ads[k].label, ads[key].label) };
+  await setSetting("ads", ads);
+  return ads[key];
+}
+
+// The ad running now: the bot assumes it when WhatsApp doesn't say which ad a client came from. One at a time.
+async function setCurrentAd(key) {
+  const ads = await getAds();
+  if (!ads[key]) throw new Error("That ad isn't in the list any more");
+  for (const k of Object.keys(ads)) if (ads[k]) ads[k] = { ...ads[k], current: k === key || sameText(ads[k].label, ads[key].label) };
   await setSetting("ads", ads);
   return ads[key];
 }
@@ -170,10 +180,11 @@ function needsAdPick(messages, picked, ads) {
 // What the bot is told about the client's ad.
 function adPrompt(ad, info) {
   if (!ad) return "";
+  if (ad.assumed) return `WhatsApp did not tell us which ad this client came from. Our CURRENT Facebook ad is "${ad.label}"${info && info.design ? ` and it shows: ${info.design}` : ""}. Assume the client came from it (use its design for the first reply and measurements), but if anything the client wrote or sent points to another product, follow the client.`;
   if (info && info.design) {
     return `This client came from our Facebook ad "${ad.label}". The team says this ad shows: ${info.design}. That is what the client wants (product, sizes, colours, design) unless they say they want something else or send a photo of another of our products (then that product is what they want): when they send measurements, give the estimate for it straight away and never ask which slab, size or colour.`;
   }
   return `This client came from our Facebook ad "${ad.label}", but the team hasn't told you yet what this ad's picture shows. For a first reply, thank them and ask for their measurements as usual (name the product only as the ad text does). If they have already sent measurements, don't ask the client which slab, size or colour: give the area and set needs_team so the team can tell you what the ad shows.`;
 }
 
-module.exports = { setAdImage, groupAds, adKey, adText, adFromBody, latestAd, getAds, noteAd, describeAd, deleteAd, adPrompt, pickedAds, pickAd, resolveAd, needsAdPick };
+module.exports = { setCurrentAd, setAdImage, groupAds, adKey, adText, adFromBody, latestAd, getAds, noteAd, describeAd, deleteAd, adPrompt, pickedAds, pickAd, resolveAd, needsAdPick };

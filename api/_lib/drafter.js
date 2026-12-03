@@ -3,7 +3,7 @@
 const { db, getSetting, fmtTime, downloadMedia, REPLY_MARK, quoteSnippet } = require("./common");
 const { RULEBOOK } = require("./rulebook");
 const { checkLine } = require("./products");
-const { getAds, adPrompt, pickedAds, resolveAd, needsAdPick } = require("./ads");
+const { groupAds, getAds, adPrompt, pickedAds, resolveAd, needsAdPick } = require("./ads");
 const { albums: photoAlbums, knownAlbums, getPhotos } = require("./photos");
 
 const MODEL = process.env.BOT_MODEL || "claude-sonnet-5-5";
@@ -231,7 +231,9 @@ async function draftReply(waId, opts = {}) {
 
   const [rulebook, examples, ravin, ads, albumList, picks, orders, botName, lessons] = await Promise.all([getSetting("rulebook", RULEBOOK), getSetting("examples", []), getSetting("ravin_number", ""), getAds(), photoAlbums().catch(() => []), pickedAds(), getSetting("contact_orders", {}), getSetting("bot_name", ""), getSetting("lessons", [])]);
   const order = orders && orders[waId] && Date.now() - new Date(orders[waId].at) < 14 * 86400000 ? orders[waId] : null;
-  if (needsAdPick(messages, picks[waId], ads)) {
+  const askAd = needsAdPick(messages, picks[waId], ads);
+  const currentAd = askAd ? groupAds(ads).find((g) => g.current && g.design) : null;
+  if (askAd && !currentAd) {
     // WhatsApp didn't pass the ad on: don't block. Send a general greeting asking for the measurements,
     // and leave the team a note to say which ad it was if the client's next message needs it.
     const fr = messages.some((m) => m.direction === "in" && /\b(bonjour|bonsoir|merci|prix|svp|s'il|combien|je |vous|dalle|pav[ée]s?)\b/i.test(String(m.body || "")));
@@ -244,7 +246,7 @@ async function draftReply(waId, opts = {}) {
       team_note: "",
     };
   }
-  const ad = resolveAd(messages, picks[waId], ads);
+  const ad = resolveAd(messages, picks[waId], ads) || (currentAd ? { key: currentAd.key, label: currentAd.label || "current ad", url: currentAd.url || "", assumed: true } : null);
   const adInfo = ad ? ads[ad.key] : null;
   const adUnknown = Boolean(ad && !(adInfo && adInfo.design));
   const { labels, blocks } = await mediaBlocks(messages);
@@ -325,7 +327,7 @@ async function draftReply(waId, opts = {}) {
     referral: cleanReferral(parsed.referral),
     payment: cleanPayment(parsed.payment),
     photo_product: String(opts.productCorrection || parsed.photo_product || "").trim().slice(0, 120),
-    follow_up: String(parsed.follow_up || "").trim().slice(0, 300) || (PROMISE.test(parts.join(" ")) ? "We told the client we would check/confirm: please answer them." : ""),
+    follow_up: (ad && ad.assumed ? "Ad unknown (WhatsApp did not pass it on; we assumed the current ad). " : "") + String(parsed.follow_up || "").trim().slice(0, 300) || (PROMISE.test(parts.join(" ")) ? "We told the client we would check/confirm: please answer them." : ""),
     not_a_client: Boolean(parsed.not_a_client),
   };
 }

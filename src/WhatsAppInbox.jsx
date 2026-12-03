@@ -443,7 +443,7 @@ export default function WhatsAppInbox(){
 
             <details style={{marginTop:18,border:"1px solid #ddd",borderRadius:8,padding:"6px 10px",background:"#fafafa"}}>
               <summary style={{cursor:"pointer",fontWeight:700,color:BLUE,fontSize:14}}>📢 Facebook ads ({(setup.ads||[]).length})</summary>
-            <div style={{fontSize:12,color:MID_GREY,marginBottom:6}}>Ads clients have come from. Tell the bot what each one shows, and it quotes that for every client from the ad.</div>
+            <div style={{fontSize:12,color:MID_GREY,marginBottom:6}}>Ads clients have come from. The ⭐ current ad is the one the bot assumes when WhatsApp doesn't say which ad a client came from. Tell the bot what each one shows, and it quotes that for every client from the ad.</div>
             {(!setup.ads||!setup.ads.length)&&<div style={{fontSize:13,color:MID_GREY}}>No clients from ads yet.</div>}
             {(setup.ads||[]).map(a=>{
               const v=adEdits[a.key]!==undefined?adEdits[a.key]:(a.design||"");
@@ -453,6 +453,8 @@ export default function WhatsAppInbox(){
                   {!a.design&&<div style={{color:ORANGE}}>The bot doesn't know what this ad shows yet.</div>}
                   <div style={{display:"flex",alignItems:"center",gap:8,marginTop:4,flexWrap:"wrap"}}>
                     {a.image&&<img src={a.image} alt="ad" style={{width:56,height:56,objectFit:"cover",borderRadius:6,border:"1px solid #ddd"}}/>}
+                    {a.current?<span style={{fontSize:12,fontWeight:700,color:GREEN}}>⭐ Current ad</span>
+                      :<button disabled={busy} onClick={async()=>{ const r=await act("current_ad",{value:a.key},"Marked as the current ad"); if(r) openSetup(); }} style={btn("#fff",BLUE,{border:`1px solid ${BLUE}`,padding:"2px 8px",fontSize:12})}>Make current ad</button>}
                     <label style={{fontSize:12,color:BLUE,cursor:"pointer"}}>
                       📷 {a.image?"Replace the ad's photo":"Upload the ad's photo"}
                       <input type="file" accept="image/*" disabled={busy} style={{display:"none"}} onChange={async(e)=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(!f) return; try{ const data=await shrink(f); const r=await act("ad_photo",{key:a.key,data,mime:"image/jpeg"},"Ad photo saved"); if(r) openSetup(); }catch(err){ setError(err.message); } }}/>
