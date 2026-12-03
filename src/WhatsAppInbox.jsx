@@ -56,7 +56,6 @@ export default function WhatsAppInbox(){
   const [chats,setChats]=useState([]);
   const [botEnabled,setBotEnabled]=useState(true);
   const [isOwner,setIsOwner]=useState(true); // Setup is for the owner only, once one is set
-  const [voiceOut,setVoiceOut]=useState(null); // result of the voice test
   const [rec,setRec]=useState(false); // microphone is recording
   const [cmdOut,setCmdOut]=useState(null); // what the microphone command understood, waiting for Confirm
   const recRef=useRef({});
@@ -339,33 +338,6 @@ export default function WhatsAppInbox(){
                 )}
               </div>
             )}
-            <div style={{marginTop:18,fontWeight:700,color:BLUE,fontSize:14}}>Voice test</div>
-            <div style={{fontSize:12,color:MID_GREY,marginBottom:6}}>Choose a recording (English, French or Creole). It shows what the speech service heard and what the bot would do. Nothing is sent to anyone.</div>
-            <input type="file" accept="audio/*,video/mp4" disabled={busy} onChange={async(e)=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(!f) return; if(f.size>3000000){ setError("Recording too big (max about 3 MB, about 2 minutes)"); return; }
-              const data=await new Promise((ok)=>{ const rd=new FileReader(); rd.onload=()=>ok(String(rd.result).split(",")[1]||""); rd.readAsDataURL(f); });
-              setVoiceOut(null); const r=await act("voice_test",{data,mime:f.type||"audio/mp4"},""); if(r) setVoiceOut(r); }} style={{fontSize:13,marginBottom:6}}/>
-            {voiceOut&&(
-              <div style={{border:"1px solid #eee",borderRadius:8,padding:8,fontSize:13,marginBottom:6}}>
-                <div><b>Heard:</b> {voiceOut.heard||"(nothing)"}</div>
-                <div style={{marginTop:4,color:MID_GREY}}>{voiceOut.command&&voiceOut.command.action==="contact"?`Would contact +${voiceOut.command.number} in ${voiceOut.command.lang==="fr"?"French":"English"}${voiceOut.command.note?`, then prepare: ${voiceOut.command.note}`:""}`:"No command found in it."}</div>
-              </div>
-            )}
-            <div style={{marginTop:18,fontWeight:700,color:BLUE,fontSize:14}}>Overnight messages</div>
-            <div style={{fontSize:12,color:MID_GREY,marginBottom:6}}>Every day at 7:00 the bot answers what arrived overnight. Tap here to do it now (needs automatic sending on). Quotations, payment proofs and anything flagged still wait for you.</div>
-            <button onClick={async()=>{ const r=await act("catch_up",{},""); if(r) window.alert(r.skipped?`Nothing done: ${r.skipped}`:`Sent: ${r.sent}\nWritten: ${r.written}\nStill waiting for you: ${r.held}${r.errors?`\nErrors: ${r.errors}`:""}`); }} disabled={busy}
-              style={btn(GREEN,"#fff",{padding:"6px 12px",fontSize:13,marginBottom:6})}>☀️ Answer overnight messages now</button>
-            <div style={{marginTop:18,fontWeight:700,color:BLUE,fontSize:14}}>Old missed calls</div>
-            <div style={{fontSize:12,color:MID_GREY,marginBottom:6}}>Sends the "Sorry we missed your call" message once to everyone who called and was never answered. Saved contacts, staff, and anyone already answered or who wrote since are skipped.</div>
-            <button onClick={async()=>{ const r=await act("missed_backlog",{value:"preview"},""); if(r) setOldCalls(r.calls||[]); }} disabled={busy}
-              style={btn("#fff",BLUE,{border:`1px solid ${BLUE}`,padding:"6px 10px",fontSize:12,marginBottom:6})}>🔎 Check old missed calls</button>
-            {oldCalls&&!oldCalls.length&&<div style={{fontSize:12,color:MID_GREY,marginBottom:6}}>No unanswered missed calls.</div>}
-            {oldCalls&&oldCalls.length>0&&(
-              <div style={{marginBottom:8}}>
-                <div style={{fontSize:12,marginBottom:6}}><b>{oldCalls.length}</b> caller{oldCalls.length>1?"s":""} will get the message: {oldCalls.slice(0,8).map(c=>`+${c.wa_id}`).join(", ")}{oldCalls.length>8?"…":""}</div>
-                <button onClick={async()=>{ if(!window.confirm(`Send the missed-call message to ${oldCalls.length} caller(s) now?`)) return; const r=await act("missed_backlog",{value:"send"},""); if(r){ window.alert(`Sent: ${r.sent}${r.failed.length?`\nFailed: ${r.failed.length} (${r.failed[0].error})`:""}${r.remaining?`\n${r.remaining} still waiting, tap Send again`:""}`); const p=await act("missed_backlog",{value:"preview"},""); if(p) setOldCalls(p.calls||[]); } }} disabled={busy}
-                  style={btn(GREEN,"#fff",{padding:"6px 12px",fontSize:13})}>Send to all ({Math.min(oldCalls.length,20)} at a time)</button>
-              </div>
-            )}
             <div style={{marginTop:18,fontWeight:700,color:BLUE,fontSize:14}}>Layer referrals (Ravin)</div>
             <div style={{fontSize:12,color:MID_GREY,marginBottom:6}}>When a client wants a layer, the bot gives Ravin's number and, once you approve, sends Ravin the client's name, number, location, product and area. If you or Julien give Ravin's number yourselves (from the Suite or the phone), Ravin is told too, once per client. When the client pays, tap the payment button in their chat to update Ravin.</div>
             <button onClick={async()=>{ const r=await act("past_referrals",{},""); if(r) setPastRefs(r.clients||[]); }} disabled={busy}
@@ -384,10 +356,6 @@ export default function WhatsAppInbox(){
                 style={{flex:1,minWidth:160,padding:8,fontSize:14,borderRadius:6,border:"1px solid #ccc"}}/>
               <button onClick={async()=>{ const r=await act("ravin_number",{value:ravinInput},"Ravin's number saved"); if(r){ setRavinInput(""); openSetup(); } }} disabled={busy||!ravinInput.trim()}
                 style={btn(BLUE,"#fff",{padding:"8px 12px",fontSize:13})}>Save</button>
-            </div>
-            <div style={{marginTop:10}}>
-              <button disabled={busy} onClick={async()=>{ if(!window.confirm("The bot will rewrite every waiting suggestion with the new rules and SEND the ones that need nobody. Continue?")) return; const r=await act("clear_backlog",{},""); if(r){ setInfo(`✅ Sent ${r.sent}. Still needs you: ${r.waiting}. Old suggestions cleared: ${r.cleared}. Chats older than 23 h (use a template): ${r.old}. Paused/staff skipped: ${r.paused}.${r.errors?` Errors: ${r.errors}.`:""}`); loadChats(); } }}
-                style={btn(ORANGE,"#fff",{padding:"8px 12px",fontSize:13})}>🧹 Clear the backlog: rewrite and send waiting suggestions</button>
             </div>
             {row(Boolean(setup.ravin_number),"Ravin's number",setup.ravin_number?`+${setup.ravin_number}`:"Not saved yet")}
             <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginTop:8}}>
@@ -507,11 +475,34 @@ export default function WhatsAppInbox(){
             <div style={{marginTop:16,fontSize:12,color:MID_GREY}}>
               Staff numbers (no bot replies): {(setup.staff_numbers||[]).map(n=>"+"+n).join(", ")||"none"}
             </div>
+
+            <details style={{marginTop:18,border:"1px solid #ddd",borderRadius:8,padding:"6px 10px",background:"#fafafa"}}>
+              <summary style={{cursor:"pointer",fontWeight:700,color:BLUE,fontSize:14}}>🧰 One-off tools (backlog, overnight, old calls, review)</summary>
+            <div style={{marginTop:10}}>
+              <button disabled={busy} onClick={async()=>{ if(!window.confirm("The bot will rewrite every waiting suggestion with the new rules and SEND the ones that need nobody. Continue?")) return; const r=await act("clear_backlog",{},""); if(r){ setInfo(`✅ Sent ${r.sent}. Still needs you: ${r.waiting}. Old suggestions cleared: ${r.cleared}. Chats older than 23 h (use a template): ${r.old}. Paused/staff skipped: ${r.paused}.${r.errors?` Errors: ${r.errors}.`:""}`); loadChats(); } }}
+                style={btn(ORANGE,"#fff",{padding:"8px 12px",fontSize:13})}>🧹 Clear the backlog: rewrite and send waiting suggestions</button>
+            </div>
+            <div style={{marginTop:18,fontWeight:700,color:BLUE,fontSize:14}}>Overnight messages</div>
+            <div style={{fontSize:12,color:MID_GREY,marginBottom:6}}>Every day at 7:00 the bot answers what arrived overnight. Tap here to do it now (needs automatic sending on). Quotations, payment proofs and anything flagged still wait for you.</div>
+            <button onClick={async()=>{ const r=await act("catch_up",{},""); if(r) window.alert(r.skipped?`Nothing done: ${r.skipped}`:`Sent: ${r.sent}\nWritten: ${r.written}\nStill waiting for you: ${r.held}${r.errors?`\nErrors: ${r.errors}`:""}`); }} disabled={busy}
+              style={btn(GREEN,"#fff",{padding:"6px 12px",fontSize:13,marginBottom:6})}>☀️ Answer overnight messages now</button>
+            <div style={{marginTop:18,fontWeight:700,color:BLUE,fontSize:14}}>Old missed calls</div>
+            <div style={{fontSize:12,color:MID_GREY,marginBottom:6}}>Sends the "Sorry we missed your call" message once to everyone who called and was never answered. Saved contacts, staff, and anyone already answered or who wrote since are skipped.</div>
+            <button onClick={async()=>{ const r=await act("missed_backlog",{value:"preview"},""); if(r) setOldCalls(r.calls||[]); }} disabled={busy}
+              style={btn("#fff",BLUE,{border:`1px solid ${BLUE}`,padding:"6px 10px",fontSize:12,marginBottom:6})}>🔎 Check old missed calls</button>
+            {oldCalls&&!oldCalls.length&&<div style={{fontSize:12,color:MID_GREY,marginBottom:6}}>No unanswered missed calls.</div>}
+            {oldCalls&&oldCalls.length>0&&(
+              <div style={{marginBottom:8}}>
+                <div style={{fontSize:12,marginBottom:6}}><b>{oldCalls.length}</b> caller{oldCalls.length>1?"s":""} will get the message: {oldCalls.slice(0,8).map(c=>`+${c.wa_id}`).join(", ")}{oldCalls.length>8?"…":""}</div>
+                <button onClick={async()=>{ if(!window.confirm(`Send the missed-call message to ${oldCalls.length} caller(s) now?`)) return; const r=await act("missed_backlog",{value:"send"},""); if(r){ window.alert(`Sent: ${r.sent}${r.failed.length?`\nFailed: ${r.failed.length} (${r.failed[0].error})`:""}${r.remaining?`\n${r.remaining} still waiting, tap Send again`:""}`); const p=await act("missed_backlog",{value:"preview"},""); if(p) setOldCalls(p.calls||[]); } }} disabled={busy}
+                  style={btn(GREEN,"#fff",{padding:"6px 12px",fontSize:13})}>Send to all ({Math.min(oldCalls.length,20)} at a time)</button>
+              </div>
+            )}
             <div style={{marginTop:18,fontWeight:700,color:BLUE,fontSize:14}}>Review the bot</div>
             <div style={{fontSize:12,color:MID_GREY,marginBottom:6}}>Downloads the last 7 days of client chats with every bot suggestion: what it wrote, whether you sent it as written, changed it or discarded it, and its notes. Send the file to Claude for a review.</div>
             <button onClick={async()=>{ const r=await act("review_export",{value:7},"Review file downloaded"); if(r){ const url=URL.createObjectURL(new Blob([r.text],{type:"text/plain"})); const a=document.createElement("a"); a.href=url; a.download=`bot-review-${new Date().toISOString().slice(0,10)}.txt`; a.click(); URL.revokeObjectURL(url); } }} disabled={busy}
               style={btn("#fff",BLUE,{border:`1px solid ${BLUE}`,padding:"6px 10px",fontSize:12})}>📋 Download chats for review</button>
-
+            </details>
             <FactoryReporters api={api} act={act} busy={busy}/>
             <TeamLogins api={api} act={act} busy={busy}/>
           </>
