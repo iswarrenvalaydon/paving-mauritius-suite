@@ -667,6 +667,21 @@ module.exports = async function handler(req, res) {
         if (!product) return res.status(400).json({ error: "Write which product it is." });
         return res.json({ draft: await redraft(waId, { productCorrection: product }) });
       }
+      case "tell_bot": {
+        // The team explains what the client means (typed or spoken). The bot saves it as a lesson, rewrites the reply and sends it by itself if nothing else needs a person.
+        if (!waId) return res.status(400).json({ error: "Which chat?" });
+        let told = String(value || "").replace(/\s+/g, " ").trim();
+        if (!told && req.body.data) told = String(await transcribe(req.body.data, req.body.mime) || "").replace(/\s+/g, " ").trim();
+        if (told.length < 3) return res.status(400).json({ error: "I didn't catch that. Write or record what the client means." });
+        told = told.slice(0, 600);
+        const { data: ins } = await db().from("wa_messages").select("type,body").eq("wa_id", waId).eq("direction", "in").order("sent_at", { ascending: false }).limit(3);
+        const client = (ins || []).reverse().map((m) => (m.body && !/^\[(edit|Photo)/.test(m.body) ? m.body : `(${m.type})`)).join(" / ").replace(/\[From Facebook[^\]]*\]\s*/g, "").slice(0, 300);
+        const lessons = await getSetting("lessons", []);
+        await setSetting("lessons", [...(Array.isArray(lessons) ? lessons : []), { client, told, at: new Date().toISOString(), by: who.email }].slice(-60));
+        const draft = await redraft(waId, { teamTold: told });
+        const auto = await autoSend(waId, draft, { adPicked: true, teamTold: true }).catch(() => null);
+        return res.json({ ok: true, heard: told, draft, auto });
+      }
       case "describe_ad": {
         const ad = await describeAd(String(req.body.key || ""), value, { label: req.body.label, url: req.body.url });
         let draft = null;

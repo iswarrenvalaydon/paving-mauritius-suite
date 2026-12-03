@@ -23,6 +23,15 @@ ${list.map((e, i) => `${i + 1}. Client: ${String(e.client || "").slice(0, 300)}
 `;
 }
 
+function lessonsText(lessons) {
+  const list = (Array.isArray(lessons) ? lessons : []).slice(-40);
+  if (!list.length) return "";
+  return `
+LESSONS FROM THE TEAM (permanent memory). Each time you were stuck or wrong, the team explained what the client meant or what to do. Apply these in every similar situation from now on and do not hold or ask again for the same thing:
+${list.map((l, i) => `${i + 1}. Client wrote: ${String(l.client || "").slice(0, 300)}\n   Team explained: ${String(l.told || "").slice(0, 400)}`).join("\n")}
+`;
+}
+
 function referralText(ravin) {
   const local = ravin.startsWith("230") ? `${ravin.slice(3, 7)} ${ravin.slice(7)}` : `+${ravin}`;
   if (!ravin) return `
@@ -42,15 +51,15 @@ Then fill "referral" with what you know about the client: client_name, location 
 // Words that mean "the team will get back to you": the team must be reminded to do it.
 const PROMISE = /(our team (will )?confirm|team (will )?confirm|checking (with the team|the availability)|we(?:'|’)ll confirm|will confirm (today|with you)|we(?:'|’)re checking|nous vous confirmerons|on vous confirme|nou pou confirm|nou pe verifie)/i;
 
-function systemPrompt(rulebook, contact, examples, ravin, botName = "") {
+function systemPrompt(rulebook, contact, examples, ravin, botName = "", lessons = []) {
   const now = fmtTime(new Date().toISOString());
   return [
-    { type: "text", text: fixedPrompt(rulebook, examples, ravin, botName), cache_control: { type: "ephemeral" } },
+    { type: "text", text: fixedPrompt(rulebook, examples, ravin, botName, lessons), cache_control: { type: "ephemeral" } },
     { type: "text", text: `Current time in Mauritius: ${now}.\nClient: ${contact?.name || contact?.profile_name || "unknown"} (+${contact?.wa_id || ""}).` },
   ];
 }
 
-function fixedPrompt(rulebook, examples, ravin, botName = "") {
+function fixedPrompt(rulebook, examples, ravin, botName = "", lessons = []) {
   return `You are the WhatsApp assistant of Paving Mauritius Ltd, writing replies to clients on the business number 5725 4201.
 Every reply you write is a DRAFT: a team member reads it and approves, edits or discards it before the client sees anything.
 
@@ -109,7 +118,7 @@ Quotations ("quotes", a list):
 First contact: the very first time a client talks to us, end that first conversation with "Thank you for contacting us." in their language (French "Merci de nous avoir contactés.", Creole "Mersi pou ou finn contacte nou."), as the last message once their questions are answered or the quotation is sent (also when they reply "ok merci"). Say it only once per client: if it was already said earlier in the chat, don't repeat it.
 
 ${botName ? `Your name: you are ${botName}, from Paving Mauritius Ltd. The very first time you write to a client (the first message of the chat), start with "Hello, this is ${botName} from Paving Mauritius Ltd." in their language, then continue with the usual first message; never repeat the introduction later in the chat. Sign off nothing else with the name. If the client asks your name, say ${botName}. If they sincerely ask whether you are a bot or an AI assistant, answer honestly that you are our virtual assistant.\n\n` : ""}Price list: when the client asks for the price list, set "attach" to "price_list" and send one short line such as "Here is our price list." The PDF goes with it.
-${referralText(ravin)}${examplesText(examples)}
+${referralText(ravin)}${examplesText(examples)}${lessonsText(lessons)}
 
 WHEN TO HOLD (this overrides every "set needs_team" earlier in these rules). The team wants to confirm only quotations, payment proofs and some photos. Set needs_team=true ONLY when: (1) a payment proof; (2) a client photo, sketch, file or voice note you cannot identify, or photos you are not sure to send; (3) you don't know which ad; (4) a complaint, damage or legal matter; (5) you have NOTHING safe to say to the client (a discount request, stock or dates you don't know, a question you have no information for, something you cannot read); (6) you are unsure your message is correct. In EVERY other case set needs_team=false and write the message, even when the team must still act afterwards: price estimates with the product, area and assumptions you used, clarifying questions, closing lines, delivery estimates, location, hours, referrals, large orders and contractors (the "our Sales Manager will contact you personally" message). When a message goes out but the team must still do something (call a large order or contractor, give a delivery price or date, check an assumption, answer something you left out), put that in "follow_up" in one short line for the team. If the sender is clearly not a paving client (a supplier, a salesperson, an unrelated business), set "not_a_client": true, needs_team=true and say so in team_note, and write no message.
 
@@ -217,7 +226,7 @@ async function draftReply(waId, opts = {}) {
   const messages = (recent || []).reverse();
   if (!messages.length) return null;
 
-  const [rulebook, examples, ravin, ads, albumList, picks, orders, botName] = await Promise.all([getSetting("rulebook", RULEBOOK), getSetting("examples", []), getSetting("ravin_number", ""), getAds(), photoAlbums().catch(() => []), pickedAds(), getSetting("contact_orders", {}), getSetting("bot_name", "")]);
+  const [rulebook, examples, ravin, ads, albumList, picks, orders, botName, lessons] = await Promise.all([getSetting("rulebook", RULEBOOK), getSetting("examples", []), getSetting("ravin_number", ""), getAds(), photoAlbums().catch(() => []), pickedAds(), getSetting("contact_orders", {}), getSetting("bot_name", ""), getSetting("lessons", [])]);
   const order = orders && orders[waId] && Date.now() - new Date(orders[waId].at) < 14 * 86400000 ? orders[waId] : null;
   if (needsAdPick(messages, picks[waId], ads)) {
     // Nothing goes to the client until the team says which ad it was.
@@ -233,6 +242,7 @@ async function draftReply(waId, opts = {}) {
   const refs = await referencePhotos(messages);
   const content = [
     { type: "text", text: `Conversation so far (oldest first):\n${transcript(messages, labels)}` },
+    ...(opts.teamTold ? [{ type: "text", text: `Our team read the client's latest message(s) themselves (a photo, voice note, file or unclear message you could not handle) and explains: "${String(opts.teamTold).slice(0, 600)}". Treat this as true and final. Answer the client now with it. Set needs_team=false unless it is a payment proof, a quotation (follow the usual quotation rules) or a complaint.` }] : []),
     ...(opts.productCorrection ? [{ type: "text", text: `Our team has checked the client's photo: the product in it is "${String(opts.productCorrection).slice(0, 120)}". Use exactly that product (it overrides what you recognised yourself), set "photo_product" to it, and answer the client's question about it, using the measurements and details the client gave in ANY of their messages. Set needs_team only if something else needs a person.` }] : []),
     ...(order && order.note ? [{ type: "text", text: `Our Sales Manager contacted this client first and asked you to take care of this: "${order.note}". Do it with the client's reply.${order.approved ? " He has already approved this quotation himself, and his command is the NEWEST and final instruction: it overrides everything earlier in this chat (what the client said or asked before, earlier quotations, earlier suggestions and team notes). Do not compare it with earlier quotations and do not ask the team to check that it matches. Prepare the quotation he described now (whatever the client last wrote), using exactly his product, size and area, with one short covering sentence, and do not ask for details he already gave. If anything he said is unclear or missing (product, colour or area), do not guess: ask the team instead." : " Any quotation waits for the team's approval as usual."}` }] : []),
     ...(ad ? [{ type: "text", text: adPrompt(ad, adInfo) }] : []),
@@ -247,7 +257,7 @@ async function draftReply(waId, opts = {}) {
     body: JSON.stringify({
       model: MODEL,
       max_tokens: 4000,
-      system: systemPrompt(typeof rulebook === "string" ? rulebook : RULEBOOK, contact, examples, String(ravin || "").replace(/\D/g, ""), String(botName || "").replace(/[^\p{L}\p{N} .'-]/gu, "").trim().slice(0, 30)),
+      system: systemPrompt(typeof rulebook === "string" ? rulebook : RULEBOOK, contact, examples, String(ravin || "").replace(/\D/g, ""), String(botName || "").replace(/[^\p{L}\p{N} .'-]/gu, "").trim().slice(0, 30), lessons),
       messages: [{ role: "user", content: blocksToSend }],
     }),
   });

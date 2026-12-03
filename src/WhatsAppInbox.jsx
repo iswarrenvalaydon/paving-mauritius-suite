@@ -70,6 +70,9 @@ export default function WhatsAppInbox(){
   const [pastRefs,setPastRefs]=useState(null); // clients given Ravin's number without Ravin being told
   const [manualText,setManualText]=useState("");
   const [fixProduct,setFixProduct]=useState("");
+  const [tellText,setTellText]=useState("");
+  const [tellRec,setTellRec]=useState(false);
+  const tellRef=useRef({});
   const [botNameInput,setBotNameInput]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -642,6 +645,36 @@ export default function WhatsAppInbox(){
                   </button>
                 ))}
                 <button onClick={()=>pickAd("none")} disabled={busy} style={btn("#fff",MID_GREY,{border:"1px solid #ccc",fontSize:13})}>Not from an ad</button>
+              </div>
+            )}
+            {draft.needs_team&&!(draft.quote&&(draft.quote.ask_ad||draft.quote.payment))&&(
+              <div style={{background:"#fff",border:`1px solid ${BLUE}`,borderRadius:8,padding:8,marginTop:8}}>
+                <div style={{fontSize:13,color:BLUE,fontWeight:700,marginBottom:4}}>🧠 Tell the bot what the client means</div>
+                <div style={{fontSize:12,color:MID_GREY,marginBottom:6}}>Write or speak it. The bot saves it in its memory, rewrites the reply and sends it by itself.</div>
+                <textarea value={tellText} onChange={e=>setTellText(e.target.value)} rows={2} placeholder="e.g. The photo shows 20 m² of Evergreen, he wants a price"
+                  style={{width:"100%",boxSizing:"border-box",padding:8,fontSize:13,borderRadius:8,border:"1px solid #ccc",fontFamily:"inherit"}}/>
+                <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:6}}>
+                  <button disabled={busy||!tellText.trim()} onClick={async()=>{ const r=await act("tell_bot",{wa_id:selected,value:tellText.trim()},""); if(r){ setTellText(""); setInfo(r.auto&&r.auto.sent?"✅ Saved in the bot's memory and the reply was sent":"✅ Saved in the bot's memory. Check the new suggestion"+(r.auto&&r.auto.held?` (not sent automatically: ${r.auto.held})`:"")); await loadChat(selected); loadChats(); } }}
+                    style={btn(BLUE,"#fff",{padding:"6px 12px",fontSize:13})}>✅ Send to the bot</button>
+                  <button disabled={busy&&!tellRec} onClick={async()=>{
+                    if(tellRec){ try{ tellRef.current.mr.stop(); }catch{ setTellRec(false); } return; }
+                    if(!navigator.mediaDevices||!window.MediaRecorder){ setError("This browser can't record. Use Chrome or Safari."); return; }
+                    try{
+                      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+                      const mr=new window.MediaRecorder(stream); const chunks=[];
+                      mr.ondataavailable=(ev)=>{ if(ev.data&&ev.data.size) chunks.push(ev.data); };
+                      mr.onstop=async()=>{
+                        window.clearTimeout(tellRef.current.t); stream.getTracks().forEach(t=>t.stop()); setTellRec(false);
+                        const blob=new Blob(chunks,{type:mr.mimeType||"audio/webm"});
+                        if(blob.size<1500){ setError("I didn't hear anything. Try again."); return; }
+                        const data=await new Promise((ok)=>{ const rd=new FileReader(); rd.onload=()=>ok(String(rd.result).split(",")[1]||""); rd.readAsDataURL(blob); });
+                        const r=await act("tell_bot",{wa_id:selected,data,mime:blob.type},""); if(r){ setInfo(`✅ Heard: "${r.heard}". Saved in the bot's memory`+(r.auto&&r.auto.sent?" and the reply was sent":r.auto&&r.auto.held?` (not sent automatically: ${r.auto.held})`:". Check the new suggestion")); await loadChat(selected); loadChats(); }
+                      };
+                      tellRef.current={mr,t:window.setTimeout(()=>{ try{ mr.stop(); }catch{ /* already stopped */ } },60000)};
+                      mr.start(); setTellRec(true);
+                    }catch{ setError("The microphone is blocked. Allow it for this site in your browser settings."); }
+                  }} style={btn(tellRec?"#B91C1C":GREEN,"#fff",{padding:"6px 12px",fontSize:13})}>{tellRec?"⏹ Stop and send":"🎙️ Speak"}</button>
+                </div>
               </div>
             )}
             {hasQuote(draft)?(
