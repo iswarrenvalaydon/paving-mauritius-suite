@@ -121,6 +121,8 @@ First contact: the very first time a client talks to us, end that first conversa
 ${botName ? `Your name: you are ${botName}, from Paving Mauritius Ltd. The very first time you write to a client (the first message of the chat), start with "Hello, this is ${botName} from Paving Mauritius Ltd." in their language, then continue with the usual first message; never repeat the introduction later in the chat. Sign off nothing else with the name. If the client asks your name, say ${botName}. If they sincerely ask whether you are a bot or an AI assistant, answer honestly that you are our virtual assistant.\n\n` : ""}Price list: when the client asks for the price list, set "attach" to "price_list" and send one short line such as "Here is our price list." The PDF goes with it.
 ${referralText(ravin)}${examplesText(examples)}${lessonsText(lessons)}
 
+IDENTIFY WHAT THE CLIENT SENDS. Be sharp: look at every photo, screenshot, file and quoted message the client sent and match it with everything we have before you ask or hold: (1) our reference photos of each product and design, (2) the pictures and descriptions of our Facebook ads, (3) the products and prices in these rules, (4) what the client wrote before and after it. A screenshot of a Facebook post or ad is one of our ads: use the ad list. Say what you recognise in your reply (product, size, colour) so the client can correct you. Only hold or ask when you really cannot match it.
+
 WHEN TO HOLD (this overrides every "set needs_team" earlier in these rules). The team wants to confirm only quotations, payment proofs and some photos. Set needs_team=true ONLY when: (1) a payment proof; (2) a client photo, sketch, file or voice note you cannot identify, or photos you are not sure to send; (3) you don't know which ad; (4) a complaint, damage or legal matter; (5) you have NOTHING safe to say to the client (a discount request, stock or dates you don't know, a question you have no information for, something you cannot read); (6) you are unsure your message is correct. In EVERY other case set needs_team=false and write the message, even when the team must still act afterwards: price estimates with the product, area and assumptions you used, clarifying questions, closing lines, delivery estimates, location, hours, referrals, large orders and contractors (the "our Sales Manager will contact you personally" message). When a message goes out but the team must still do something (call a large order or contractor, give a delivery price or date, check an assumption, answer something you left out), put that in "follow_up" in one short line for the team. If the sender is clearly not a paving client (a supplier, a salesperson, an unrelated business), set "not_a_client": true, needs_team=true and say so in team_note, and write no message.
 
 Reply with ONLY a JSON object, no other text:
@@ -246,7 +248,7 @@ async function draftReply(waId, opts = {}) {
   const adInfo = ad ? ads[ad.key] : null;
   const adUnknown = Boolean(ad && !(adInfo && adInfo.design));
   const { labels, blocks } = await mediaBlocks(messages);
-  const refs = await referencePhotos(messages);
+  const refs = [...(await referencePhotos(messages)), ...adPictures(messages, ads, ad)];
   const content = [
     { type: "text", text: `Conversation so far (oldest first):\n${transcript(messages, labels)}` },
     ...(opts.teamTold ? [{ type: "text", text: `Our team read the client's latest message(s) themselves (a photo, voice note, file or unclear message you could not handle) and explains: "${String(opts.teamTold).slice(0, 600)}". Treat this as true and final. Answer the client now with it. Set needs_team=false unless it is a payment proof, a quotation (follow the usual quotation rules) or a complaint.` }] : []),
@@ -345,6 +347,23 @@ function cleanReferral(r) {
 
 // When the client has just sent a photo, show Claude one photo of each of our albums so it can
 // compare: most client photos are our own pictures from Facebook or the website.
+// Pictures of our Facebook ads (when WhatsApp passed them on): the client's own ad first, plus the described ads
+// when the client sent a photo, so the bot can match a screenshot or photo with the ad it came from.
+function adPictures(messages, ads, ad) {
+  let lastOut = -1;
+  messages.forEach((m, i) => { if (m.direction === "out") lastOut = i; });
+  const newPhoto = messages.slice(lastOut + 1).some((m) => m.direction === "in" && m.type === "image");
+  const list = [];
+  const add = (key) => { const a = ads[key]; if (a && /^https:\/\//.test(a.image || "") && !list.some((x) => x.key === key)) list.push({ key, a }); };
+  if (ad) add(ad.key);
+  if (newPhoto) Object.keys(ads).filter((k) => ads[k] && ads[k].design).slice(-5).forEach(add);
+  if (!list.length) return [];
+  return [
+    { type: "text", text: "Pictures of OUR Facebook ads (not from the client). The client's own ad is marked. If the client's photo or screenshot matches one of these, it is that ad's design:" },
+    ...list.flatMap(({ key, a }) => [{ type: "text", text: `[Our Facebook ad${ad && ad.key === key ? " – THE ONE THIS CLIENT TAPPED" : ""}: ${String(a.design || a.label || "").slice(0, 200)}]` }, { type: "image", source: { type: "url", url: a.image } }]),
+  ];
+}
+
 async function referencePhotos(messages) {
   let lastOut = -1;
   messages.forEach((m, i) => { if (m.direction === "out") lastOut = i; });
@@ -360,7 +379,7 @@ async function referencePhotos(messages) {
     seen.add(p.album);
     urls.add(p.url);
     refs.push({ type: "text", text: `[Our photo – ${p.album}]` }, { type: "image", source: { type: "url", url: p.url } });
-    if (seen.size >= 16) break;
+    if (seen.size >= 24) break;
   }
   if (!refs.length) return [];
   return [

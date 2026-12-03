@@ -65,9 +65,14 @@ async function noteAd(r) {
   const key = adKey(r);
   if (!key) return;
   const ads = await getAds();
-  if (ads[key]) return;
+  const img = /^https:\/\//.test(String(r.image_url || "")) ? String(r.image_url) : "";
+  if (ads[key]) {
+    // Keep the ad's own picture (when WhatsApp passes it) so the bot can compare client photos with it.
+    if (img && ads[key].image !== img) { ads[key] = { ...ads[key], image: img }; await setSetting("ads", ads); }
+    return;
+  }
   const same = describedByText(adText(r), ads);
-  ads[key] = { label: adText(r) || clean(r.source_url) || "Facebook ad", url: clean(r.source_url), design: same ? same.ad.design : "", first_seen: new Date().toISOString() };
+  ads[key] = { label: adText(r) || clean(r.source_url) || "Facebook ad", url: clean(r.source_url), design: same ? same.ad.design : "", image: img, first_seen: new Date().toISOString() };
   await setSetting("ads", ads);
 }
 
