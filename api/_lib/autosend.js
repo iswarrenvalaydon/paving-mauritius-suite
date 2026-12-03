@@ -6,7 +6,7 @@ const { db, getSetting, setSetting, logEvent } = require("./common");
 const { findProduct } = require("./products");
 
 const MEDIA = ["image", "document", "audio", "video", "sticker", "unsupported"];
-const TEAM_ACTIVE_MS = 2 * 3600 * 1000;
+const TEAM_ACTIVE_MS = 20 * 60 * 1000; // the bot stays quiet only while the team is actively chatting from the phone
 
 async function autoSettings() {
   const s = await getSetting("auto_send", {});
