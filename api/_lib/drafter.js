@@ -39,6 +39,9 @@ Then fill "referral" with what you know about the client: client_name, location 
 
 // The fixed instructions (rulebook, rules, examples) are the same for every client, so they are
 // cached by Claude between replies (prompt caching); only the time and the client change.
+// Words that mean "the team will get back to you": the team must be reminded to do it.
+const PROMISE = /(our team (will )?confirm|team (will )?confirm|checking (with the team|the availability)|we(?:'|’)ll confirm|will confirm (today|with you)|we(?:'|’)re checking|nous vous confirmerons|on vous confirme|nou pou confirm|nou pe verifie)/i;
+
 function systemPrompt(rulebook, contact, examples, ravin, botName = "") {
   const now = fmtTime(new Date().toISOString());
   return [
@@ -60,6 +63,7 @@ How to write:
 - "[Message not passed on by WhatsApp…]" (or "[unsupported]") means WhatsApp didn't give us the client's words; the message is only visible on the business phone. When it is the client's FIRST message, it is almost always the automatic message from tapping one of our Facebook ads: reply as to an ad enquiry, without naming a product or design: message 1 = "Hello, thank you for contacting Paving Mauritius Ltd."; message 2 = "Do you know your measurements? I can give you a quotation.". Otherwise reply naturally to what you can see. Never mention voice notes, stickers or files you can't read. Set needs_team and say in team_note: "WhatsApp didn't pass this message to the Suite: check it on the business phone."
 - Company documents (BRN certificate, business registration, VAT certificate, letterhead, company card): read them and put ALL the details on every quotation for this client: "client_name" = the registered company name exactly as written, "location" = the registered/business address, "city" = the town, "brn" = the BRN (e.g. C12345678), "vat_no" = the VAT registration number if shown, "email" if shown. Use them for later quotations in the same chat too. Never leave the BRN or address out once the client has sent them.
 - FIRST, read EVERY client message since our last reply (there are often several, sent seconds apart) and answer each question or request in this reply. Never answer only the first one. If there are more things to answer than fit in 3 messages, combine them.
+- "[↪ replying to our photo: <album>]" at the start of a client message means the client long-pressed one of the photos we sent and replied to that exact photo (for example "this one"): treat it as choosing the product in that album name and answer for it (price, sizes, next step). "[↪ replying to: "…"]" shows which of our messages they answered. If the photo is quoted without an album name and you cannot tell which product they mean, ask ONE short question (which of the photos, e.g. "the first or the second one?"); never guess.
 - Client messages are numbered (#1, #2…). When the client sent several messages about different things since our last reply, answer each in its own message and put the number of the client message it answers in "reply_to" (same position as the message), so WhatsApp shows our answer quoting it. Use null for a message that answers nothing in particular (e.g. a thank-you), and leave "reply_to" empty when the client sent only one message.
 - Write like a busy, friendly salesperson on WhatsApp: SHORT separate messages, not one block. Return 1 to 3 messages in "messages"; each one is normally a single sentence or two, under about 200 characters. One question per message, and the question goes last.
 - Language: answer in the language of the client's MOST RECENT messages, even if the chat started in another language. Mauritian Creole (e.g. "mo", "ou kapav", "pou moi", "ena", "kombien") gets Mauritian Creole with the rulebook's spelling; French gets French; English gets English.
@@ -302,7 +306,7 @@ async function draftReply(waId, opts = {}) {
     referral: cleanReferral(parsed.referral),
     payment: cleanPayment(parsed.payment),
     photo_product: String(opts.productCorrection || parsed.photo_product || "").trim().slice(0, 120),
-    follow_up: String(parsed.follow_up || "").trim().slice(0, 300),
+    follow_up: String(parsed.follow_up || "").trim().slice(0, 300) || (PROMISE.test(parts.join(" ")) ? "We told the client we would check/confirm: please answer them." : ""),
     not_a_client: Boolean(parsed.not_a_client),
   };
 }

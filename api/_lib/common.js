@@ -163,7 +163,7 @@ function fmtTime(iso) {
 // that client message. The line itself never goes to the client.
 const REPLY_MARK = "↩ ";
 function quoteSnippet(body) {
-  const text = String(body || "").replace(/^\[From Facebook (?:ad|post)[^\]]*\]\s*/, "").replace(/\s+/g, " ").trim();
+  const text = String(body || "").replace(/^\[↪[^\]]*\]\s*/, "").replace(/^\[From Facebook (?:ad|post)[^\]]*\]\s*/, "").replace(/\s+/g, " ").trim();
   return text.length > 60 ? `${text.slice(0, 57)}…` : text;
 }
 function splitReply(part) {

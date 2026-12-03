@@ -61,11 +61,15 @@ async function holdReason(waId, row, now = new Date(), opts = {}) {
   if (h >= 23 || h < 7) return "night (chat hours end at 11 p.m.)";
   const { data } = await db().from("wa_messages").select("direction,source,type,sent_at").eq("wa_id", waId).order("sent_at", { ascending: false }).limit(60);
   const list = data || []; // newest first
+  let newestIn = true;
   for (const m of list) {
     if (m.direction === "out") break;
     // After the team picked the ad, the ad click itself (sent as an "unsupported" message) is not a client photo or voice note.
     if (opts.adPicked && m.type === "unsupported") continue;
-    if (MEDIA.includes(m.type)) return "the client sent a photo, file or voice note";
+    // A voice note can't be read by the bot, so it always waits. A photo or file waits only while it is the client's newest message:
+    // once they have written again (a closing line, measurements) the bot has seen the photo itself and flags it if unsure.
+    if (MEDIA.includes(m.type) && (newestIn || m.type === "audio" || m.type === "voice")) return "the client sent a photo, file or voice note";
+    newestIn = false;
   }
   const since = now.getTime() - TEAM_ACTIVE_MS;
   if (list.some((m) => m.direction === "out" && m.source === "phone" && new Date(m.sent_at).getTime() > since)) return "the team is answering this client from the phone";

@@ -183,9 +183,21 @@ async function handle(body) {
           if (names.get(id)) row.profile_name = names.get(id);
           return row;
         }));
+        // When the client long-presses one of our messages (a photo, a price...) and replies "this one", say which message it was.
+        const quoted = new Map();
+        for (const m of msgs) {
+          const qid = m.context?.id;
+          if (!qid || m.type === "reaction") continue;
+          try {
+            const { data: o } = await db().from("wa_messages").select("body,type").eq("id", qid).maybeSingle();
+            const b = String(o?.body || "").trim();
+            const photo = /^\[Photo\]\s*(.*)$/.exec(b);
+            quoted.set(m.id, photo ? `[↪ replying to our photo${photo[1] ? `: ${photo[1].slice(0, 120)}` : ""}] ` : b ? `[↪ replying to: "${b.replace(/\s+/g, " ").slice(0, 100)}"] ` : "[↪ replying to one of our earlier messages] ");
+          } catch { /* the quote label is a convenience */ }
+        }
         const newIds = await insertMessages(msgs.map((m) => ({
           id: m.id, wa_id: digits(m.from), direction: "in", source: "client", type: m.type,
-          body: adOf(m) + bodyOf(m), media_id: mediaIdOf(m), sent_at: isoFromTs(m.timestamp),
+          body: (quoted.get(m.id) || "") + adOf(m) + bodyOf(m), media_id: mediaIdOf(m), sent_at: isoFromTs(m.timestamp),
         })));
         for (const m of msgs) if (m._edit_of) await db().from("wa_messages").delete().eq("id", m._edit_of).eq("wa_id", digits(m.from)); // the edited text replaces the original
         for (const m of msgs) if (m.type === "unsupported") await logEvent("unsupported", { wa_id: digits(m.from), message: m });
