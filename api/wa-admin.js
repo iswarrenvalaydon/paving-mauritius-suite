@@ -568,7 +568,7 @@ module.exports = async function handler(req, res) {
   const { action, wa_id: rawId, body, draft_id: draftId, value } = req.body || {};
   // Setup and everything in it belongs to the owner. Once an owner is set, other logins (e.g. Julien) are refused here,
   // not just shown no buttons. To give someone a part of Setup back, remove its action from this list.
-  const OWNER_ONLY = new Set(["status", "create_login", "team", "remove_login", "auto_send", "team_numbers", "staff_numbers", "ravin_number", "connect_webhook", "create_referral_template", "describe_ad", "delete_ad", "delete_example", "review_export", "catch_up", "missed_backlog", "past_referrals", "factory_reporters", "voice_test", "contact_client", "bot_name", "clear_backlog"]);
+  const OWNER_ONLY = new Set(["status", "create_login", "team", "remove_login", "auto_send", "team_numbers", "staff_numbers", "ravin_number", "connect_webhook", "create_referral_template", "describe_ad", "delete_ad", "delete_example", "review_export", "catch_up", "missed_backlog", "past_referrals", "factory_reporters", "voice_test", "contact_client", "bot_name", "clear_backlog", "discard_all_pending"]);
   if (action === "claim_owner") {
     const st = await ownerState();
     if (st.set) return res.status(403).json({ error: st.emails.includes(who.email) ? "You are already the owner." : "An owner is already set." });
@@ -681,6 +681,14 @@ module.exports = async function handler(req, res) {
         const draft = await redraft(waId, { teamTold: told });
         const auto = await autoSend(waId, draft, { adPicked: true, teamTold: true }).catch(() => null);
         return res.json({ ok: true, heard: told, draft, auto });
+      }
+      case "discard_all_pending": {
+        // Remove every suggestion still waiting for approval (chats we decided not to answer). Nothing is sent.
+        const { data: pend } = await db().from("wa_drafts").select("id").eq("status", "pending");
+        const n = (pend || []).length;
+        if (n) await db().from("wa_drafts").update({ status: "discarded", decided_at: new Date().toISOString() }).eq("status", "pending");
+        await logEvent("discard_all_pending", { count: n, by: who.email });
+        return res.json({ ok: true, count: n });
       }
       case "clear_backlog": {
         // Go back over every suggestion still waiting, rewrite it with the current rules, and send it when nothing needs a person.

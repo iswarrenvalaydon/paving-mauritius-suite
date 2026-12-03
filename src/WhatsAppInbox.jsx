@@ -483,10 +483,14 @@ export default function WhatsAppInbox(){
             </div>
 
             <details style={{marginTop:18,border:"1px solid #ddd",borderRadius:8,padding:"6px 10px",background:"#fafafa"}}>
-              <summary style={{cursor:"pointer",fontWeight:700,color:BLUE,fontSize:14}}>🧰 One-off tools (backlog, review)</summary>
+              <summary style={{cursor:"pointer",fontWeight:700,color:BLUE,fontSize:14}}>🧰 One-off tools (backlog, clear all, review)</summary>
             <div style={{marginTop:10}}>
               <button disabled={busy} onClick={async()=>{ if(!window.confirm("The bot will rewrite every waiting suggestion with the new rules and SEND the ones that need nobody. Continue?")) return; const r=await act("clear_backlog",{},""); if(r){ setInfo(`✅ Sent ${r.sent}. Still needs you: ${r.waiting}. Old suggestions cleared: ${r.cleared}. Chats older than 23 h (use a template): ${r.old}. Paused chats and staff cleared from the queue: ${r.paused}.${r.errors?` Errors: ${r.errors}.`:""}`); loadChats(); } }}
                 style={btn(ORANGE,"#fff",{padding:"8px 12px",fontSize:13})}>🧹 Clear the backlog: rewrite and send waiting suggestions</button>
+            </div>
+            <div style={{marginTop:10}}>
+              <button disabled={busy} onClick={async()=>{ if(!window.confirm("Remove EVERY suggestion still waiting for approval? Nothing is sent to the clients. The chats stay as they are.")) return; const r=await act("discard_all_pending",{},""); if(r){ setInfo(`✅ ${r.count} waiting suggestion${r.count===1?"":"s"} cleared. Nothing was sent.`); loadChats(); } }}
+                style={btn("#fff","#B00020",{border:"1px solid #B00020",padding:"8px 12px",fontSize:13})}>🗑️ Clear all waiting suggestions (send nothing)</button>
             </div>
             <div style={{marginTop:18,fontWeight:700,color:BLUE,fontSize:14}}>Review the bot</div>
             <div style={{fontSize:12,color:MID_GREY,marginBottom:6}}>Downloads the last 7 days of client chats with every bot suggestion: what it wrote, whether you sent it as written, changed it or discarded it, and its notes. Send the file to Claude for a review.</div>
