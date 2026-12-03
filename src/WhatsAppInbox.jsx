@@ -485,7 +485,7 @@ export default function WhatsAppInbox(){
             <details style={{marginTop:18,border:"1px solid #ddd",borderRadius:8,padding:"6px 10px",background:"#fafafa"}}>
               <summary style={{cursor:"pointer",fontWeight:700,color:BLUE,fontSize:14}}>🧰 One-off tools (backlog, review)</summary>
             <div style={{marginTop:10}}>
-              <button disabled={busy} onClick={async()=>{ if(!window.confirm("The bot will rewrite every waiting suggestion with the new rules and SEND the ones that need nobody. Continue?")) return; const r=await act("clear_backlog",{},""); if(r){ setInfo(`✅ Sent ${r.sent}. Still needs you: ${r.waiting}. Old suggestions cleared: ${r.cleared}. Chats older than 23 h (use a template): ${r.old}. Paused/staff skipped: ${r.paused}.${r.errors?` Errors: ${r.errors}.`:""}`); loadChats(); } }}
+              <button disabled={busy} onClick={async()=>{ if(!window.confirm("The bot will rewrite every waiting suggestion with the new rules and SEND the ones that need nobody. Continue?")) return; const r=await act("clear_backlog",{},""); if(r){ setInfo(`✅ Sent ${r.sent}. Still needs you: ${r.waiting}. Old suggestions cleared: ${r.cleared}. Chats older than 23 h (use a template): ${r.old}. Paused chats and staff cleared from the queue: ${r.paused}.${r.errors?` Errors: ${r.errors}.`:""}`); loadChats(); } }}
                 style={btn(ORANGE,"#fff",{padding:"8px 12px",fontSize:13})}>🧹 Clear the backlog: rewrite and send waiting suggestions</button>
             </div>
             <div style={{marginTop:18,fontWeight:700,color:BLUE,fontSize:14}}>Review the bot</div>

@@ -696,7 +696,7 @@ module.exports = async function handler(req, res) {
             const { data: c } = await db().from("wa_contacts").select("bot_paused,is_staff").eq("wa_id", id).maybeSingle();
             const { data: last } = await db().from("wa_messages").select("direction,sent_at").eq("wa_id", id).neq("type", "call").order("sent_at", { ascending: false }).limit(1);
             const l = last?.[0];
-            if (c?.is_staff || c?.bot_paused) { out.paused += 1; continue; }
+            if (c?.is_staff || c?.bot_paused) { await db().from("wa_drafts").update({ status: "discarded", decided_at: new Date().toISOString() }).eq("wa_id", id).eq("status", "pending"); out.paused += 1; continue; }
             if (!l || l.direction === "out") { await db().from("wa_drafts").update({ status: "superseded", decided_at: new Date().toISOString() }).eq("wa_id", id).eq("status", "pending"); out.cleared += 1; continue; }
             const { data: lastIn } = await db().from("wa_messages").select("sent_at").eq("wa_id", id).eq("direction", "in").order("sent_at", { ascending: false }).limit(1);
             if (!lastIn?.[0] || Date.now() - new Date(lastIn[0].sent_at).getTime() > 22.5 * 3600000) { out.old += 1; continue; }

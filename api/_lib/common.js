@@ -101,6 +101,8 @@ async function downloadMedia(mediaId) {
 // Saves a bot suggestion. If the "quote" column hasn't been added in Supabase yet,
 // the suggestion is still saved without it.
 async function insertDraft(row) {
+  // A supplier, salesperson or other company is not a client: keep the chat, but nothing waits in the approval queue.
+  if (row.quote && row.quote.not_a_client) row = { ...row, status: "discarded", decided_at: new Date().toISOString() };
   let res = await db().from("wa_drafts").insert(row).select().single();
   if (res.error && row.quote !== undefined && /quote/i.test(res.error.message || "")) {
     const { quote, ...rest } = row;
