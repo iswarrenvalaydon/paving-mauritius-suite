@@ -30,6 +30,20 @@ function adFromBody(body) {
   return key ? { key, label: r.headline || r.source_url || "Facebook ad", url: r.source_url } : null;
 }
 
+// The same ad can come with a new ID (or cut-off text). Recognise it by its text: the start of the text matches an ad the team already described.
+const norm = (t) => clean(t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+function describedByText(text, ads) {
+  const n = norm(text);
+  if (n.length < 20) return null;
+  for (const [key, a] of Object.entries(ads || {})) {
+    if (!a || !a.design) continue;
+    const m = norm(a.label);
+    const p = Math.min(n.length, m.length);
+    if (p >= 20 && n.slice(0, p) === m.slice(0, p)) return { key, ad: a };
+  }
+  return null;
+}
+
 // The ad the client most recently came from (messages oldest first).
 function latestAd(messages) {
   for (let i = (messages || []).length - 1; i >= 0; i--) {
@@ -52,7 +66,8 @@ async function noteAd(r) {
   if (!key) return;
   const ads = await getAds();
   if (ads[key]) return;
-  ads[key] = { label: adText(r) || clean(r.source_url) || "Facebook ad", url: clean(r.source_url), design: "", first_seen: new Date().toISOString() };
+  const same = describedByText(adText(r), ads);
+  ads[key] = { label: adText(r) || clean(r.source_url) || "Facebook ad", url: clean(r.source_url), design: same ? same.ad.design : "", first_seen: new Date().toISOString() };
   await setSetting("ads", ads);
 }
 
@@ -93,7 +108,11 @@ async function pickAd(waId, key) {
 // The client's ad: from their messages, otherwise the one the team picked.
 function resolveAd(messages, picked, ads) {
   const fromChat = latestAd(messages);
-  if (fromChat) return fromChat;
+  if (fromChat) {
+    if (ads[fromChat.key] && ads[fromChat.key].design) return fromChat;
+    const same = describedByText(fromChat.label, ads);
+    return same ? { ...fromChat, key: same.key, label: same.ad.label || fromChat.label } : fromChat;
+  }
   if (!picked || picked === "none" || !ads[picked]) return null;
   return { key: picked, label: ads[picked].label || "Facebook ad", url: ads[picked].url || "", picked: true };
 }
