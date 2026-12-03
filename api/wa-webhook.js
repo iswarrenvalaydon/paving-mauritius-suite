@@ -138,9 +138,26 @@ async function draftFor(waId, triggerId) {
     const latest = async () => (await db().from("wa_messages").select("id,direction").eq("wa_id", waId).order("sent_at", { ascending: false }).limit(1)).data?.[0];
     let last = await latest();
     if (!last || last.id !== triggerId) return; // a newer message arrived, or the team already replied
-    const draft = await draftReply(waId);
+    const startedAt = new Date().toISOString();
+    let draft = await draftReply(waId);
+    // Another reply to this client went out while this one was being written (they wrote twice in a row):
+    // wait for it to finish, then write again so this reply knows what was already said and doesn't repeat it.
+    const sentMeanwhile = async (since) => ((await db().from("wa_messages").select("id").eq("wa_id", waId).eq("direction", "out").gt("sent_at", since).limit(1)).data || []).length > 0;
+    let redone = false;
+    for (let i = 0; i < 2 && (await sentMeanwhile(startedAt)); i += 1) {
+      redone = true;
+      await sleep(8000);
+      const again = new Date().toISOString();
+      draft = await draftReply(waId);
+      if (!(await sentMeanwhile(again))) break;
+    }
     last = await latest();
-    if (!draft || !last || last.id !== triggerId) return;
+    if (redone) {
+      // Our own earlier reply is now the newest message: what matters is that no newer client message arrived and nobody answered from the phone.
+      const { data: lastIn } = await db().from("wa_messages").select("id").eq("wa_id", waId).eq("direction", "in").order("sent_at", { ascending: false }).limit(1);
+      const { data: phone } = await db().from("wa_messages").select("id").eq("wa_id", waId).eq("direction", "out").eq("source", "phone").gt("sent_at", startedAt).limit(1);
+      if (!draft || !lastIn?.[0] || lastIn[0].id !== triggerId || (phone || []).length) return;
+    } else if (!draft || !last || last.id !== triggerId) return;
     if (!hasContent(draft)) return;
     await supersedeDrafts(waId);
     const row = await insertDraft(draftRow(waId, triggerId, draft));
