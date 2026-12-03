@@ -385,6 +385,10 @@ export default function WhatsAppInbox(){
               <button onClick={async()=>{ const r=await act("ravin_number",{value:ravinInput},"Ravin's number saved"); if(r){ setRavinInput(""); openSetup(); } }} disabled={busy||!ravinInput.trim()}
                 style={btn(BLUE,"#fff",{padding:"8px 12px",fontSize:13})}>Save</button>
             </div>
+            <div style={{marginTop:10}}>
+              <button disabled={busy} onClick={async()=>{ if(!window.confirm("The bot will rewrite every waiting suggestion with the new rules and SEND the ones that need nobody. Continue?")) return; const r=await act("clear_backlog",{},""); if(r){ setInfo(`✅ Sent ${r.sent}. Still needs you: ${r.waiting}. Old suggestions cleared: ${r.cleared}. Chats older than 23 h (use a template): ${r.old}. Paused/staff skipped: ${r.paused}.${r.errors?` Errors: ${r.errors}.`:""}`); loadChats(); } }}
+                style={btn(ORANGE,"#fff",{padding:"8px 12px",fontSize:13})}>🧹 Clear the backlog: rewrite and send waiting suggestions</button>
+            </div>
             {row(Boolean(setup.ravin_number),"Ravin's number",setup.ravin_number?`+${setup.ravin_number}`:"Not saved yet")}
             <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginTop:8}}>
               <input value={botNameInput} onChange={e=>setBotNameInput(e.target.value)} placeholder={setup.bot_name?`Bot name: ${setup.bot_name}`:"Bot name clients see, e.g. Paul"}

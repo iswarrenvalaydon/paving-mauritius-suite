@@ -568,7 +568,7 @@ module.exports = async function handler(req, res) {
   const { action, wa_id: rawId, body, draft_id: draftId, value } = req.body || {};
   // Setup and everything in it belongs to the owner. Once an owner is set, other logins (e.g. Julien) are refused here,
   // not just shown no buttons. To give someone a part of Setup back, remove its action from this list.
-  const OWNER_ONLY = new Set(["status", "create_login", "team", "remove_login", "auto_send", "team_numbers", "staff_numbers", "ravin_number", "connect_webhook", "create_referral_template", "describe_ad", "delete_ad", "delete_example", "review_export", "catch_up", "missed_backlog", "past_referrals", "factory_reporters", "voice_test", "contact_client", "bot_name"]);
+  const OWNER_ONLY = new Set(["status", "create_login", "team", "remove_login", "auto_send", "team_numbers", "staff_numbers", "ravin_number", "connect_webhook", "create_referral_template", "describe_ad", "delete_ad", "delete_example", "review_export", "catch_up", "missed_backlog", "past_referrals", "factory_reporters", "voice_test", "contact_client", "bot_name", "clear_backlog"]);
   if (action === "claim_owner") {
     const st = await ownerState();
     if (st.set) return res.status(403).json({ error: st.emails.includes(who.email) ? "You are already the owner." : "An owner is already set." });
@@ -681,6 +681,32 @@ module.exports = async function handler(req, res) {
         const draft = await redraft(waId, { teamTold: told });
         const auto = await autoSend(waId, draft, { adPicked: true, teamTold: true }).catch(() => null);
         return res.json({ ok: true, heard: told, draft, auto });
+      }
+      case "clear_backlog": {
+        // Go back over every suggestion still waiting, rewrite it with the current rules, and send it when nothing needs a person.
+        // Already-answered chats just lose the old suggestion. Chats older than 23 hours can't be answered by free text any more.
+        const started = Date.now();
+        const out = { total: 0, sent: 0, waiting: 0, cleared: 0, old: 0, paused: 0, errors: 0 };
+        const { data: pend } = await db().from("wa_drafts").select("id,wa_id,created_at").eq("status", "pending").order("created_at", { ascending: true });
+        const ids = [...new Set((pend || []).map((d) => d.wa_id))];
+        out.total = ids.length;
+        for (const id of ids) {
+          if (Date.now() - started > 230000) { out.waiting += 1; continue; }
+          try {
+            const { data: c } = await db().from("wa_contacts").select("bot_paused,is_staff").eq("wa_id", id).maybeSingle();
+            const { data: last } = await db().from("wa_messages").select("direction,sent_at").eq("wa_id", id).neq("type", "call").order("sent_at", { ascending: false }).limit(1);
+            const l = last?.[0];
+            if (c?.is_staff || c?.bot_paused) { out.paused += 1; continue; }
+            if (!l || l.direction === "out") { await db().from("wa_drafts").update({ status: "superseded", decided_at: new Date().toISOString() }).eq("wa_id", id).eq("status", "pending"); out.cleared += 1; continue; }
+            const { data: lastIn } = await db().from("wa_messages").select("sent_at").eq("wa_id", id).eq("direction", "in").order("sent_at", { ascending: false }).limit(1);
+            if (!lastIn?.[0] || Date.now() - new Date(lastIn[0].sent_at).getTime() > 22.5 * 3600000) { out.old += 1; continue; }
+            const draft = await redraft(id);
+            const auto = await autoSend(id, draft, { adPicked: true }).catch(() => null);
+            if (auto && auto.sent) out.sent += 1; else out.waiting += 1;
+          } catch { out.errors += 1; }
+        }
+        await logEvent("clear_backlog", out);
+        return res.json({ ok: true, ...out });
       }
       case "describe_ad": {
         const ad = await describeAd(String(req.body.key || ""), value, { label: req.body.label, url: req.body.url });
