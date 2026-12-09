@@ -161,6 +161,7 @@ async function draftFor(waId, triggerId) {
     if (!hasContent(draft)) return;
     await supersedeDrafts(waId);
     const row = await insertDraft(draftRow(waId, triggerId, draft));
+    if (row?.quote?.payment) { try { await require("./_lib/referrals").notifyPayment(waId, row.quote.payment); } catch (e) { await logEvent("payment_alert_error", { wa_id: waId, message: String(e?.message || e).slice(0, 200) }); } }
     await autoSend(waId, row); // only when switched on in Setup, and only simple replies
   } catch (err) {
     await logEvent("draft_error", { wa_id: waId, message: String(err?.message || err) });

@@ -28,6 +28,16 @@ const TEMPLATES = {
     body: "Hey Paving: no answer about the factory breakdown reported on {{1}} ({{2}}). I asked {{3}} this morning and it isn't marked as repaired yet.",
     example: ["24 Nov", "mixer motor", "Julien"],
   },
+  report: {
+    name: "daily_report",
+    body: "Hey Paving report {{1}}: {{2}}",
+    example: ["09 Dec", "Clients 12 | Paid: Jean Dupont Rs 16,000 | Pavers 1,250 pcs Rs 16,875 | Total received Rs 120,000"],
+  },
+  paymentCheck: {
+    name: "payment_check",
+    body: "Hey Paving: {{1}} ({{2}}) has sent a payment proof: {{3}}. Please check it in the Suite and confirm.",
+    example: ["Jean Dupont", "+230 5762 9412", "Rs 16,000 (Juice transfer)"],
+  },
   contactEn: {
     name: "contact_client_en", lang: "en",
     body: "Hello, this is Paving Mauritius Ltd. Following your conversation with our Sales Manager, he has asked me to take care of your enquiry. How can I help you today?",
@@ -78,11 +88,11 @@ async function sendLayerTemplate(key, params) {
 
 // A message to someone on the team (Julien, Iswarren): normal text while their 24-hour window is
 // open, otherwise the approved template with the same words.
-async function sendTeamMessage(to, key, params) {
+async function sendTeamMessage(to, key, params, opts = {}) {
   const num = String(to || "").replace(/\D/g, "");
   if (!num) throw new Error("No number saved for this message");
   const t = TEMPLATES[key];
-  const text = t.body.replace(/\{\{(\d)\}\}/g, (_, n) => params[Number(n) - 1]);
+  const text = opts.text || t.body.replace(/\{\{(\d)\}\}/g, (_, n) => params[Number(n) - 1]);
   const { data: c } = await db().from("wa_contacts").select("last_inbound_at").eq("wa_id", num).maybeSingle();
   const open = c?.last_inbound_at && Date.now() - new Date(c.last_inbound_at) < 23 * 3600 * 1000;
   let id = null;
@@ -96,13 +106,32 @@ async function sendTeamMessage(to, key, params) {
     const data = await d360("/messages", {
       method: "POST",
       body: { messaging_product: "whatsapp", recipient_type: "individual", to: num, type: "template",
-        template: { name: t.name, language: { code: "en" }, components: [{ type: "body", parameters: params.map((x) => ({ type: "text", text: String(x || "").replace(/\s+/g, " ").trim().slice(0, 300) || "not given" })) }] } },
+        template: { name: t.name, language: { code: "en" }, components: [{ type: "body", parameters: params.map((x) => ({ type: "text", text: String(x || "").replace(/\s+/g, " ").trim().slice(0, opts.maxLen || 300) || "not given" })) }] } },
     });
     id = data?.messages?.[0]?.id || `local-${Date.now()}`;
   }
   await storeOut(num, id, open ? "text" : "template", text);
   return id;
 }
+
+// A client sent a payment proof: tell the Sales Manager (Julien) straight away so he checks it. Once per proof.
+async function notifyPayment(waId, payment) {
+  if (!payment) return null;
+  const map = mapObj(await getSetting("payment_alerts", {}));
+  const k = `${waId}:${payment.reference || payment.amount || ""}`;
+  if (map[k]) return null;
+  const to = await getSetting("sales_manager_number", "23058212040");
+  const { data: c } = await db().from("wa_contacts").select("name,profile_name").eq("wa_id", waId).maybeSingle();
+  const what = `Rs ${Math.round(Number(payment.amount) || 0).toLocaleString("en-MU")}${payment.bank ? ` (${payment.bank})` : ""}${payment.reference ? `, ref ${payment.reference}` : ""}`;
+  await sendTeamMessage(to, "paymentCheck", [c?.name || c?.profile_name || "Client", prettyNumber(waId), what]);
+  map[k] = new Date().toISOString();
+  const keys = Object.keys(map);
+  if (keys.length > 300) keys.slice(0, keys.length - 300).forEach((x) => delete map[x]);
+  await setSetting("payment_alerts", map);
+  await logEvent("payment_alert", { wa_id: waId });
+  return true;
+}
+const mapObj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 
 // Big orders and contractors: when "our Sales Manager will contact you" goes to a client,
 // the Sales Manager (Julien) gets the client's details on WhatsApp. Once per client per week.
@@ -228,4 +257,4 @@ async function pastRavinMentions(days = 45) {
   return list;
 }
 
-module.exports = { TEMPLATES, tplText, prettyNumber, storeOut, sendTeamMessage, notifySalesManager, sendLayerTemplate, saveReferral, getReferral, notifyRavin, mentionsRavin, autoRefer, pastRavinMentions };
+module.exports = { TEMPLATES, tplText, prettyNumber, storeOut, sendTeamMessage, notifySalesManager, notifyPayment, sendLayerTemplate, saveReferral, getReferral, notifyRavin, mentionsRavin, autoRefer, pastRavinMentions };

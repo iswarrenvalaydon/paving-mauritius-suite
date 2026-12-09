@@ -568,7 +568,7 @@ module.exports = async function handler(req, res) {
   const { action, wa_id: rawId, body, draft_id: draftId, value } = req.body || {};
   // Setup and everything in it belongs to the owner. Once an owner is set, other logins (e.g. Julien) are refused here,
   // not just shown no buttons. To give someone a part of Setup back, remove its action from this list.
-  const OWNER_ONLY = new Set(["status", "create_login", "team", "remove_login", "auto_send", "team_numbers", "staff_numbers", "ravin_number", "connect_webhook", "create_referral_template", "describe_ad", "delete_ad", "delete_example", "review_export", "catch_up", "missed_backlog", "past_referrals", "factory_reporters", "voice_test", "contact_client", "bot_name", "clear_backlog", "discard_all_pending", "ad_photo", "current_ad"]);
+  const OWNER_ONLY = new Set(["status", "create_login", "team", "remove_login", "auto_send", "team_numbers", "staff_numbers", "ravin_number", "connect_webhook", "create_referral_template", "describe_ad", "delete_ad", "delete_example", "review_export", "catch_up", "missed_backlog", "past_referrals", "factory_reporters", "voice_test", "contact_client", "bot_name", "clear_backlog", "discard_all_pending", "ad_photo", "current_ad", "send_report"]);
   if (action === "claim_owner") {
     const st = await ownerState();
     if (st.set) return res.status(403).json({ error: st.emails.includes(who.email) ? "You are already the owner." : "An owner is already set." });
@@ -682,6 +682,8 @@ module.exports = async function handler(req, res) {
         const auto = await autoSend(waId, draft, { adPicked: true, teamTold: true }).catch(() => null);
         return res.json({ ok: true, heard: told, draft, auto });
       }
+      case "report": { const { buildReport } = require("./_lib/report"); const r = await buildReport(Number(value) || 24); return res.json({ ok: true, text: r.text }); }
+      case "send_report": { const { sendReport } = require("./daily-report"); return res.json({ ok: true, ...(await sendReport()) }); }
       case "current_ad": { await setCurrentAd(String(value || "")); return res.json({ ok: true }); }
       case "ad_photo": {
         // The team uploads the picture of a Facebook ad: the bot compares client photos with it and knows the ad's design.
