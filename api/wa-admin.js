@@ -582,6 +582,13 @@ module.exports = async function handler(req, res) {
     catch (e) { return res.status(400).json({ error: String(e.message || e) }); }
   }
   if (action === "team") return res.json({ team: await teamEmails() });
+  if (action === "search_chats") {
+    // Chats whose messages contain the text (names and numbers are matched in the Suite itself).
+    const q = String(req.body.q || "").replace(/[%_,()]/g, " ").trim().slice(0, 60);
+    if (q.length < 3) return res.json({ wa_ids: [] });
+    const { data } = await db().from("wa_messages").select("wa_id").ilike("body", `%${q}%`).order("sent_at", { ascending: false }).limit(300);
+    return res.json({ wa_ids: [...new Set((data || []).map((m) => m.wa_id))] });
+  }
   if (action === "remove_login") {
     try { return res.json(await removeLogin(req.body.email, who.email)); }
     catch (e) { return res.status(400).json({ error: String(e.message || e) }); }

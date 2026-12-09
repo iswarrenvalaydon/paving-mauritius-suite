@@ -78,6 +78,8 @@ export default function WhatsAppInbox(){
   const [info,setInfo]=useState("");
   const [setup,setSetup]=useState(null);
   const [filter,setFilter]=useState("all");
+  const [search,setSearch]=useState("");
+  const [textHits,setTextHits]=useState([]);
   const [media,setMedia]=useState({});
   const [quoteOpen,setQuoteOpen]=useState(false);
   const [ravinInput,setRavinInput]=useState("");
@@ -101,6 +103,12 @@ export default function WhatsAppInbox(){
     if(!res.ok) throw new Error(data.error||`Error ${res.status}`);
     return data;
   },[]);
+  useEffect(()=>{
+    const q=search.trim();
+    if(q.length<3){ setTextHits([]); return undefined; }
+    const t=window.setTimeout(async()=>{ try{ const r=await api("search_chats",{q}); setTextHits(r.wa_ids||[]); }catch{ setTextHits([]); } },400);
+    return ()=>window.clearTimeout(t);
+  },[search,api]);
 
   const loadChats=useCallback(async()=>{
     try{
@@ -795,15 +803,24 @@ export default function WhatsAppInbox(){
 
   // ── Chat list ──────────────────────────────────
   const waiting=chats.filter(c=>c.pending).length;
-  const shown=filter==="waiting"?chats.filter(c=>c.pending):chats;
+  const needle=search.trim().toLowerCase();
+  const needleDigits=needle.replace(/\D/g,"");
+  const matches=(c)=>{
+    if(!needle) return true;
+    const name=`${c.name||""} ${c.profile_name||""}`.toLowerCase();
+    return name.includes(needle)||(needleDigits.length>=3&&(String(c.wa_id).includes(needleDigits)||String(c.wa_id).includes(needleDigits.replace(/^230/,""))))||textHits.includes(c.wa_id)||String(c.last&&c.last.body||"").toLowerCase().includes(needle);
+  };
+  const shown=(filter==="waiting"?chats.filter(c=>c.pending):chats).filter(matches);
   return(
     <div style={{background:"#fff",borderRadius:12,padding:14,boxShadow:"0 2px 10px #0001"}}>
       {header}{banner}
+      <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 Search a name, a phone number or a word in the messages"
+        style={{width:"100%",boxSizing:"border-box",padding:"10px 12px",fontSize:14,borderRadius:10,border:"1px solid #ccc",marginBottom:10}}/>
       <div style={{display:"flex",gap:8,marginBottom:10}}>
         <button onClick={()=>setFilter("all")} style={btn(filter==="all"?BLUE:"#f2f2f2",filter==="all"?"#fff":"#333",{padding:"6px 12px",fontSize:13})}>All chats</button>
         <button onClick={()=>setFilter("waiting")} style={btn(filter==="waiting"?BLUE:"#f2f2f2",filter==="waiting"?"#fff":"#333",{padding:"6px 12px",fontSize:13})}>Waiting for approval ({waiting})</button>
       </div>
-      {shown.length===0&&<div style={{color:MID_GREY,padding:16,textAlign:"center"}}>{filter==="waiting"?"Nothing waiting. 👍":"No chats yet. New WhatsApp messages will appear here."}</div>}
+      {shown.length===0&&<div style={{color:MID_GREY,padding:16,textAlign:"center"}}>{needle?"No chat found. Try another name, number or word.":filter==="waiting"?"Nothing waiting. 👍":"No chats yet. New WhatsApp messages will appear here."}</div>}
       {shown.map(c=>(
         <button key={c.wa_id} onClick={()=>openChat(c.wa_id)}
           style={{display:"flex",width:"100%",textAlign:"left",gap:10,alignItems:"center",background:c.pending?(c.needs_team?LIGHT_ORANGE:LIGHT_GREEN):"#fff",border:"none",borderBottom:"1px solid #eee",padding:"12px 8px",cursor:"pointer"}}>
