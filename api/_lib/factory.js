@@ -30,6 +30,10 @@ const RAW = {
   BFBN: "Bayferrous Brown", BFWH: "Bayferrous White", FIBR: "Reinforcement Fibre",
 };
 
+// Cement (kg) used per piece, from the factory app's recipes (paving-factory/src/App.jsx). Keep in step.
+const CEMENT_KG = {"PB60LG": 0.47, "PB60RD": 0.47, "PB60TC": 0.47, "PB60DG": 0.47, "PB60BN": 0.47, "PB100LG": 0.75, "PB100RD": 0.75, "PB100TC": 0.75, "PB100DG": 0.75, "PB100BN": 0.75, "PB100LGR": 0.75, "PS60LG": 4.72, "PS60RD": 4.72, "PS60TC": 4.72, "PS60DG": 4.72, "PS60BN": 4.72, "PS60LGR": 4.72, "PS80LG": 10.9, "PS80RD": 10.9, "PS80TC": 10.9, "PS80DG": 10.9, "PS80BN": 10.9, "CB60LG": 0.44, "CB60RD": 0.44, "CB60TC": 0.44, "CB60DG": 0.44, "CB60BN": 0.44, "PB80LG": 0.63, "PS30LG": 2.1, "PS30DG": 2.1, "PS30RD": 2.1, "PS30TC": 2.1, "PS63LG": 4.2, "PS63DG": 4.2, "PS63RD": 4.2, "PS63TC": 4.2, "KB125LG": 4.37, "EV120": 4.72, "EV120R": 4.72};
+const CEMENT_ALERT_T = 5; // tons left: warn at or below this
+
 async function readKey(key, fallback) {
   const { data } = await db().from("factory_data").select("value").eq("key", key).maybeSingle();
   return data && data.value !== null && data.value !== undefined ? data.value : fallback;
@@ -111,6 +115,33 @@ async function reply(waId, text) {
   await storeOut(waId, id, "text", text);
 }
 
+
+// Cement left in the silo, in kg: opening + received − what the pieces made have used.
+async function cementKg() {
+  const [opening, purchases, production] = await Promise.all([readKey("rmStock", {}), readKey("rmPurchases", []), readKey("productionLog", [])]);
+  let kg = Number(opening.OPC || 0);
+  for (const e of purchases) if (e.code === "OPC") kg += Number(e.qty || 0);
+  for (const e of production) kg -= (CEMENT_KG[e.code] || 0) * Number(e.qty || 0);
+  return kg;
+}
+// Warn Iswarren and Julien once when cement drops to 5 t or less; re-arm when it is above again.
+async function cementWatch() {
+  const kg = await cementKg();
+  const t = kg / 1000;
+  const st = await getSetting("cement_alert", { on: false });
+  if (t > CEMENT_ALERT_T) { if (st.on) await setSetting("cement_alert", { on: false }); return { t, alerted: false }; }
+  if (st.on) return { t, alerted: false };
+  await setSetting("cement_alert", { on: true, at: new Date().toISOString(), t });
+  const left = `${fmtN(Math.max(0, t))} t`;
+  const owner = await getSetting("owner_number", "23057396517");
+  const julien = await getSetting("sales_manager_number", "23058212040");
+  for (const to of [...new Set([owner, julien])]) {
+    try { await sendTeamMessage(to, "cementLow", [left]); } catch (e) { await logEvent("cement_alert_failed", { to, message: String(e.message || e) }); }
+  }
+  await logEvent("cement_low", { tons: t });
+  return { t, alerted: true };
+}
+
 // Undo: remove every entry of the sender's last report.
 async function undoLast(waId) {
   const batches = await getSetting("factory_batches", {});
@@ -169,6 +200,10 @@ async function handleFactoryReport(waId) {
   const batches = await getSetting("factory_batches", {});
   await setSetting("factory_batches", { ...(batches && typeof batches === "object" ? batches : {}), [waId]: batch });
 
+  let cementLine = "";
+  if (production.length || rm.some((e) => e.code === "OPC")) {
+    try { const w = await cementWatch(); cementLine = `🧱 Cement left: about ${fmtN(Math.max(0, w.t))} t${w.t <= CEMENT_ALERT_T ? " ⚠️ low, order more" : ""}`; } catch (e) { await logEvent("cement_watch_error", { message: String(e.message || e) }); }
+  }
   const codes = [...new Set([...production, ...sales].map((e) => e.code))];
   const stock = await stockOf(codes);
   const lines = ["✅ Recorded in the factory app:"];
@@ -176,6 +211,7 @@ async function handleFactoryReport(waId) {
   for (const e of sales) lines.push(`🚚 Out ${fmtN(e.qty)} ${PRODUCTS[e.code]}${e.client ? ` – ${e.client}` : ""} (${e.date})`);
   for (const e of rm) lines.push(`📦 Received ${fmtN(e.qty / 1000)} t ${RAW[e.code]}${e.supplier ? ` from ${e.supplier}` : ""} (${e.date})`);
   if (codes.length) lines.push("", "Stock now:", ...codes.map((c) => `• ${PRODUCTS[c]}: ${fmtN(stock[c])}`));
+  if (cementLine) lines.push("", cementLine);
   if (notes.length) lines.push("", ...notes);
   if (r.question) lines.push("", String(r.question).slice(0, 300));
   lines.push("", 'Wrong? Reply "undo".');
@@ -249,4 +285,4 @@ async function breakdownCheck(step, now = new Date()) {
   return done;
 }
 
-module.exports = { handleFactoryReport, breakdownCheck, breakdownNotes, PRODUCTS, RAW };
+module.exports = { cementKg, cementWatch, handleFactoryReport, breakdownCheck, breakdownNotes, PRODUCTS, RAW };

@@ -28,6 +28,11 @@ const TEMPLATES = {
     body: "Hey Paving: no answer about the factory breakdown reported on {{1}} ({{2}}). I asked {{3}} this morning and it isn't marked as repaired yet.",
     example: ["24 Nov", "mixer motor", "Julien"],
   },
+  cementLow: {
+    name: "cement_low",
+    body: "Hey Paving: cement is running low in the factory, about {{1}} left. Please order more.",
+    example: ["4.6 t"],
+  },
   report: {
     name: "daily_report",
     body: "Hey Paving report {{1}}: {{2}}",
