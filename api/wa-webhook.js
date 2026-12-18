@@ -232,6 +232,8 @@ async function handle(body) {
           // A test number saying "this is a test msg": forget this chat and start fresh (no draft for it).
           if (testIds.includes(id) && m.type === "text" && TEST_PHRASE.test(m.text?.body || "")) { testLater.push(id); continue; }
           // Only the owner's own number may give commands (typed or by voice note).
+          // The owner can also send factory reports himself (typed): anything that is not a "contact…" command or yes/no.
+          if (ownerId && id === ownerId && !reporters.has(id) && m.type === "text" && require("./_lib/owner").isFactoryText(m.text?.body)) { factoryLater.push([id, m.id]); continue; }
           if (ownerId && id === ownerId && !reporters.has(id) && (m.type === "text" || m.type === "audio")) { ownerLater.push([id, { type: m.type, text: m.text?.body || "", mediaId: mediaIdOf(m) }]); continue; }
           if (reporters.has(id)) { if (m.type !== "reaction") factoryLater.push([id, m.id]); continue; }
           if (botEnabled !== false && !c?.bot_paused && !c?.is_staff && !staff.has(id) && m.type !== "reaction") toDraft.push([id, m.id]);
