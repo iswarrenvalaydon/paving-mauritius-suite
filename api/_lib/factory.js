@@ -93,7 +93,7 @@ Rules: only record what the message clearly states; dates like "yesterday"/"hier
 - stock_counts: a physical COUNT of raw material in stock right now ("cement in the silo is 12 tons", "on a 12 tonnes de ciment", "stock count cement 8t"), qty in kg. This is not a delivery.
 - breakdown: the machine or the factory has stopped because something broke ("breakdown: mixer motor", "machine en panne", "pa pe travay, motor bruler"): its reason in a few words, in English.
 Reply with ONLY JSON: {"stock_counts": [{"date": "", "code": "", "qty_kg": 0}], "production": [{"date": "YYYY-MM-DD", "code": "", "qty": 0}], "sales": [{"date": "", "code": "", "qty": 0, "client": ""}], "rm_purchases": [{"date": "", "code": "", "qty_kg": 0, "supplier": ""}], "breakdown": "", "repaired": false, "still_down": "", "undo": false, "question": ""}
-"undo": true only if the sender asks to cancel/undo their last report ("undo", "annule", "cancel", "sorry wrong").`;
+"undo": true ONLY if the sender clearly asks to cancel/remove their last report ("undo", "annule", "cancel", "remove it"). A bare "wrong" or "not right" is NOT an undo: it may mean a number in the reply looks wrong (e.g. the cement left). If the messages also give new information (a stock count, a correction, new quantities), record that and set undo false. If you cannot tell what is wrong, set undo false and put a short question in "question".`;
 }
 
 async function askClaude(content, open) {
