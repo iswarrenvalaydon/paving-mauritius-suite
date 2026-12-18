@@ -90,8 +90,9 @@ Kinds of entries:
 - sales: pieces that LEFT the factory (delivered or collected), with the client if given.
 - rm_purchases: raw material RECEIVED, qty in kg (1 ton = 1000 kg; a 50 kg cement bag = 50 kg), supplier if given.
 Rules: only record what the message clearly states; dates like "yesterday"/"hier"/"yer" become the real date; never guess a product code: if a product, colour or quantity is unclear, record nothing for that line and ask a short question in "question" (in the sender's language). If the message is not a factory report (chat, thanks, other topics), return empty lists and empty question.
+- stock_counts: a physical COUNT of raw material in stock right now ("cement in the silo is 12 tons", "on a 12 tonnes de ciment", "stock count cement 8t"), qty in kg. This is not a delivery.
 - breakdown: the machine or the factory has stopped because something broke ("breakdown: mixer motor", "machine en panne", "pa pe travay, motor bruler"): its reason in a few words, in English.
-Reply with ONLY JSON: {"production": [{"date": "YYYY-MM-DD", "code": "", "qty": 0}], "sales": [{"date": "", "code": "", "qty": 0, "client": ""}], "rm_purchases": [{"date": "", "code": "", "qty_kg": 0, "supplier": ""}], "breakdown": "", "repaired": false, "still_down": "", "undo": false, "question": ""}
+Reply with ONLY JSON: {"stock_counts": [{"date": "", "code": "", "qty_kg": 0}], "production": [{"date": "YYYY-MM-DD", "code": "", "qty": 0}], "sales": [{"date": "", "code": "", "qty": 0, "client": ""}], "rm_purchases": [{"date": "", "code": "", "qty_kg": 0, "supplier": ""}], "breakdown": "", "repaired": false, "still_down": "", "undo": false, "question": ""}
 "undo": true only if the sender asks to cancel/undo their last report ("undo", "annule", "cancel", "sorry wrong").`;
 }
 
@@ -118,10 +119,13 @@ async function reply(waId, text) {
 
 // Cement left in the silo, in kg: opening + received − what the pieces made have used.
 async function cementKg() {
-  const [opening, purchases, production] = await Promise.all([readKey("rmStock", {}), readKey("rmPurchases", []), readKey("productionLog", [])]);
-  let kg = Number(opening.OPC || 0);
-  for (const e of purchases) if (e.code === "OPC") kg += Number(e.qty || 0);
-  for (const e of production) kg -= (CEMENT_KG[e.code] || 0) * Number(e.qty || 0);
+  const [opening, purchases, production, counts] = await Promise.all([readKey("rmStock", {}), readKey("rmPurchases", []), readKey("productionLog", []), readKey("rmCounts", [])]);
+  // A physical count of the silo replaces the running balance; only newer entries count after it.
+  const count = (Array.isArray(counts) ? counts : []).filter((c) => c.code === "OPC").sort((a, b) => Number(b.id) - Number(a.id))[0];
+  const after = (e) => !count || Number(e.id || 0) > Number(count.id);
+  let kg = count ? Number(count.qty || 0) : Number(opening.OPC || 0);
+  for (const e of purchases) if (e.code === "OPC" && after(e)) kg += Number(e.qty || 0);
+  for (const e of production) if (after(e)) kg -= (CEMENT_KG[e.code] || 0) * Number(e.qty || 0);
   return kg;
 }
 // Warn Iswarren and Julien once when cement drops to 5 t or less; re-arm when it is above again.
@@ -148,7 +152,7 @@ async function undoLast(waId) {
   const batch = batches?.[waId];
   if (!batch) return "There's no report of yours to undo.";
   let removed = 0;
-  for (const key of ["productionLog", "salesLog", "rmPurchases"]) {
+  for (const key of ["productionLog", "salesLog", "rmPurchases", "rmCounts"]) {
     const list = await readKey(key, []);
     const kept = list.filter((e) => e.batch !== batch);
     if (kept.length !== list.length) { removed += list.length - kept.length; await writeKey(key, kept, `whatsapp:${waId}`); }
@@ -189,19 +193,22 @@ async function handleFactoryReport(waId) {
   const rm = (Array.isArray(r.rm_purchases) ? r.rm_purchases : [])
     .filter((e) => RAW[e.code] && num(e.qty_kg) > 0).map((e, i) => stamp({ date: validDate(e.date), code: e.code, qty: num(e.qty_kg), unit: "kg", supplier: String(e.supplier || "").slice(0, 80) }, 200 + i));
 
-  if (!production.length && !sales.length && !rm.length) {
+  const counts = (Array.isArray(r.stock_counts) ? r.stock_counts : [])
+    .filter((e) => RAW[e.code] && num(e.qty_kg) >= 0 && String(e.qty_kg ?? "") !== "").map((e, i) => stamp({ date: validDate(e.date), code: e.code, qty: num(e.qty_kg) }, 300 + i));
+  if (!production.length && !sales.length && !rm.length && !counts.length) {
     const t = [...notes, r.question ? String(r.question).slice(0, 500) : ""].filter(Boolean).join("\n\n");
     if (t) await reply(waId, t);
     return { recorded: 0, breakdown: notes.length > 0 };
   }
   if (production.length) await writeKey("productionLog", [...await readKey("productionLog", []), ...production], by);
   if (sales.length) await writeKey("salesLog", [...await readKey("salesLog", []), ...sales], by);
+  if (counts.length) await writeKey("rmCounts", [...await readKey("rmCounts", []), ...counts], by);
   if (rm.length) await writeKey("rmPurchases", [...await readKey("rmPurchases", []), ...rm], by);
   const batches = await getSetting("factory_batches", {});
   await setSetting("factory_batches", { ...(batches && typeof batches === "object" ? batches : {}), [waId]: batch });
 
   let cementLine = "";
-  if (production.length || rm.some((e) => e.code === "OPC")) {
+  if (production.length || rm.some((e) => e.code === "OPC") || counts.some((e) => e.code === "OPC")) {
     try { const w = await cementWatch(); cementLine = `🧱 Cement left: about ${fmtN(Math.max(0, w.t))} t${w.t <= CEMENT_ALERT_T ? " ⚠️ low, order more" : ""}`; } catch (e) { await logEvent("cement_watch_error", { message: String(e.message || e) }); }
   }
   const codes = [...new Set([...production, ...sales].map((e) => e.code))];
@@ -209,6 +216,7 @@ async function handleFactoryReport(waId) {
   const lines = ["✅ Recorded in the factory app:"];
   for (const e of production) lines.push(`🏭 Made ${fmtN(e.qty)} ${PRODUCTS[e.code]} (${e.date})`);
   for (const e of sales) lines.push(`🚚 Out ${fmtN(e.qty)} ${PRODUCTS[e.code]}${e.client ? ` – ${e.client}` : ""} (${e.date})`);
+  for (const e of counts) lines.push(`🔢 Stock count: ${RAW[e.code]} now ${fmtN(e.qty / 1000)} t (balance restarts from this)`);
   for (const e of rm) lines.push(`📦 Received ${fmtN(e.qty / 1000)} t ${RAW[e.code]}${e.supplier ? ` from ${e.supplier}` : ""} (${e.date})`);
   if (codes.length) lines.push("", "Stock now:", ...codes.map((c) => `• ${PRODUCTS[c]}: ${fmtN(stock[c])}`));
   if (cementLine) lines.push("", cementLine);
@@ -217,7 +225,7 @@ async function handleFactoryReport(waId) {
   lines.push("", 'Wrong? Reply "undo".');
   await reply(waId, lines.join("\n"));
   await logEvent("factory_report", { wa_id: waId, production: production.length, sales: sales.length, rm: rm.length });
-  return { recorded: production.length + sales.length + rm.length };
+  return { recorded: production.length + sales.length + rm.length + counts.length };
 }
 
 // A breakdown reported, repaired or still down: update the list and say what was recorded.
