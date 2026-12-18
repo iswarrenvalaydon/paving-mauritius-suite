@@ -204,7 +204,7 @@ async function handleOwnerMessage(waId, m) {
   return null;
 }
 
-// Owner text that is not a command for the bot (not "contact…", not yes/no): treated as a factory report, like Julien's.
-const isFactoryText = (t) => { const x = String(t || ""); return Boolean(x.trim()) && !/^\s*(?:please\s+)?contact(?:e|ez)?\b/i.test(x) && !YES.test(x) && !NO.test(x); };
+// Owner text that is not a command for the bot (nothing the old command reader would have looked at: no "contact", "devis", "quotation", not yes/no): treated as a factory report, like Julien's.
+const isFactoryText = (t) => { const x = String(t || ""); return Boolean(x.trim()) && !GATE.test(x) && !YES.test(x) && !NO.test(x); };
 
 module.exports = { isFactoryText, ownerState, isOwnerEmail, transcribe, parseCommand, contactClient, handleOwnerMessage, localNumber, describe };
