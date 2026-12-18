@@ -219,6 +219,16 @@ async function handleFactoryReport(waId) {
   for (const e of counts) lines.push(`🔢 Stock count: ${RAW[e.code]} now ${fmtN(e.qty / 1000)} t (balance restarts from this)`);
   for (const e of rm) lines.push(`📦 Received ${fmtN(e.qty / 1000)} t ${RAW[e.code]}${e.supplier ? ` from ${e.supplier}` : ""} (${e.date})`);
   if (codes.length) lines.push("", "Stock now:", ...codes.map((c) => `• ${PRODUCTS[c]}: ${fmtN(stock[c])}`));
+  if (production.length) {
+    // Combined view: everything made in this report added together, next to the cement in and used.
+    const bySize = {};
+    for (const e of production) { const k = PRODUCTS[e.code].replace(/\s+(Light Grey|Dark Grey|Red|Terracota|Brown|Reject)$/i, ""); bySize[k] = (bySize[k] || 0) + num(e.qty); }
+    const totalMade = Object.values(bySize).reduce((a, b) => a + b, 0);
+    const used = production.reduce((a, e) => a + (CEMENT_KG[e.code] || 0) * num(e.qty), 0);
+    const inKg = rm.filter((e) => e.code === "OPC").reduce((a, e) => a + e.qty, 0);
+    lines.push("", `📊 Total made: ${fmtN(totalMade)} pcs (${Object.entries(bySize).map(([k, v]) => `${k}: ${fmtN(v)}`).join(", ")})`);
+    lines.push(`🧱 Cement: ${inKg ? `received ${fmtN(inKg / 1000)} t, ` : ""}used by this production ${fmtN(used / 1000)} t`);
+  }
   if (cementLine) lines.push("", cementLine);
   if (notes.length) lines.push("", ...notes);
   if (r.question) lines.push("", String(r.question).slice(0, 300));
