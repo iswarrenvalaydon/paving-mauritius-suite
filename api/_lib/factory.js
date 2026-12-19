@@ -30,8 +30,8 @@ const RAW = {
   BFBN: "Bayferrous Brown", BFWH: "Bayferrous White", FIBR: "Reinforcement Fibre",
 };
 
-// Cement (kg) used per piece, from the factory app's recipes (paving-factory/src/App.jsx). Keep in step.
-const CEMENT_KG = {"PB60LG": 0.47, "PB60RD": 0.47, "PB60TC": 0.47, "PB60DG": 0.47, "PB60BN": 0.47, "PB100LG": 0.75, "PB100RD": 0.75, "PB100TC": 0.75, "PB100DG": 0.75, "PB100BN": 0.75, "PB100LGR": 0.75, "PS60LG": 4.72, "PS60RD": 4.72, "PS60TC": 4.72, "PS60DG": 4.72, "PS60BN": 4.72, "PS60LGR": 4.72, "PS80LG": 10.9, "PS80RD": 10.9, "PS80TC": 10.9, "PS80DG": 10.9, "PS80BN": 10.9, "CB60LG": 0.44, "CB60RD": 0.44, "CB60TC": 0.44, "CB60DG": 0.44, "CB60BN": 0.44, "PB80LG": 0.63, "PS30LG": 2.1, "PS30DG": 2.1, "PS30RD": 2.1, "PS30TC": 2.1, "PS63LG": 4.2, "PS63DG": 4.2, "PS63RD": 4.2, "PS63TC": 4.2, "KB125LG": 4.37, "EV120": 4.72, "EV120R": 4.72};
+// Cement (kg) used per piece (calibrated 19 Dec 2026: 1.07 kg per 300x300x60 slab, same mix scaled by volume), from the factory app's recipes (paving-factory/src/App.jsx). Keep in step.
+const CEMENT_KG = {"PB60LG": 0.24, "PB60RD": 0.24, "PB60TC": 0.24, "PB60DG": 0.24, "PB60BN": 0.24, "PB100LG": 0.38, "PB100RD": 0.38, "PB100TC": 0.38, "PB100DG": 0.38, "PB100BN": 0.38, "PB100LGR": 0.38, "PS60LG": 2.4, "PS60RD": 2.4, "PS60TC": 2.4, "PS60DG": 2.4, "PS60BN": 2.4, "PS60LGR": 2.4, "PS80LG": 5.55, "PS80RD": 5.55, "PS80TC": 5.55, "PS80DG": 5.55, "PS80BN": 5.55, "CB60LG": 0.22, "CB60RD": 0.22, "CB60TC": 0.22, "CB60DG": 0.22, "CB60BN": 0.22, "PB80LG": 0.32, "PS30LG": 1.07, "PS30DG": 1.07, "PS30RD": 1.07, "PS30TC": 1.07, "PS63LG": 2.14, "PS63DG": 2.14, "PS63RD": 2.14, "PS63TC": 2.14, "KB125LG": 2.23, "EV120": 2.4, "EV120R": 2.4};
 const CEMENT_ALERT_T = 5; // tons left: warn at or below this
 
 async function readKey(key, fallback) {
