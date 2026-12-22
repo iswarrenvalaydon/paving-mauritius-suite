@@ -30,8 +30,8 @@ const RAW = {
   BFBN: "Bayferrous Brown", BFWH: "Bayferrous White", FIBR: "Reinforcement Fibre",
 };
 
-// Cement (kg) used per piece (calibrated 19 Dec 2026: 1.07 kg per 300x300x60 slab, same mix scaled by volume; Evergreen 9.6 kg: Ricardo, 4.8 t for 500 (22 per mix, about 211 kg cement per mix)), from the factory app's recipes (paving-factory/src/App.jsx). Keep in step.
-const CEMENT_KG = {"PB60LG": 0.24, "PB60RD": 0.24, "PB60TC": 0.24, "PB60DG": 0.24, "PB60BN": 0.24, "PB100LG": 0.38, "PB100RD": 0.38, "PB100TC": 0.38, "PB100DG": 0.38, "PB100BN": 0.38, "PB100LGR": 0.38, "PS60LG": 2.4, "PS60RD": 2.4, "PS60TC": 2.4, "PS60DG": 2.4, "PS60BN": 2.4, "PS60LGR": 2.4, "PS80LG": 5.55, "PS80RD": 5.55, "PS80TC": 5.55, "PS80DG": 5.55, "PS80BN": 5.55, "CB60LG": 0.22, "CB60RD": 0.22, "CB60TC": 0.22, "CB60DG": 0.22, "CB60BN": 0.22, "PB80LG": 0.32, "PS30LG": 1.07, "PS30DG": 1.07, "PS30RD": 1.07, "PS30TC": 1.07, "PS63LG": 2.14, "PS63DG": 2.14, "PS63RD": 2.14, "PS63TC": 2.14, "KB125LG": 2.23, "EV120": 9.6, "EV120R": 9.6};
+// Cement (kg) used per piece (calibrated 19 Dec 2026: 1.07 kg per 300x300x60 slab, same mix scaled by volume; Evergreen 3.64 kg: 80 kg cement per mix of 22 (22 Dec; Ricardo's 4.8 t for 500 did not match)), from the factory app's recipes (paving-factory/src/App.jsx). Keep in step.
+const CEMENT_KG = {"PB60LG": 0.24, "PB60RD": 0.24, "PB60TC": 0.24, "PB60DG": 0.24, "PB60BN": 0.24, "PB100LG": 0.38, "PB100RD": 0.38, "PB100TC": 0.38, "PB100DG": 0.38, "PB100BN": 0.38, "PB100LGR": 0.38, "PS60LG": 2.4, "PS60RD": 2.4, "PS60TC": 2.4, "PS60DG": 2.4, "PS60BN": 2.4, "PS60LGR": 2.4, "PS80LG": 5.55, "PS80RD": 5.55, "PS80TC": 5.55, "PS80DG": 5.55, "PS80BN": 5.55, "CB60LG": 0.22, "CB60RD": 0.22, "CB60TC": 0.22, "CB60DG": 0.22, "CB60BN": 0.22, "PB80LG": 0.32, "PS30LG": 1.07, "PS30DG": 1.07, "PS30RD": 1.07, "PS30TC": 1.07, "PS63LG": 2.14, "PS63DG": 2.14, "PS63RD": 2.14, "PS63TC": 2.14, "KB125LG": 2.23, "EV120": 3.64, "EV120R": 3.64};
 const CEMENT_ALERT_T = 5; // tons left: warn at or below this
 
 async function readKey(key, fallback) {
