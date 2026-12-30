@@ -46,6 +46,8 @@ Then fill "referral" with what you know about the client: client_name, location 
 `;
 }
 
+const { closureText } = require("./closure");
+
 // The fixed instructions (rulebook, rules, examples) are the same for every client, so they are
 // cached by Claude between replies (prompt caching); only the time and the client change.
 // Words that mean "the team will get back to you": the team must be reminded to do it.
@@ -55,7 +57,7 @@ function systemPrompt(rulebook, contact, examples, ravin, botName = "", lessons 
   const now = fmtTime(new Date().toISOString());
   return [
     { type: "text", text: fixedPrompt(rulebook, examples, ravin, botName, lessons), cache_control: { type: "ephemeral" } },
-    { type: "text", text: `Current time in Mauritius: ${now}.\nClient: ${contact?.name || contact?.profile_name || "unknown"} (+${contact?.wa_id || ""}).` },
+    { type: "text", text: `Current time in Mauritius: ${now}.\nClient: ${contact?.name || contact?.profile_name || "unknown"} (+${contact?.wa_id || ""}).${closureText()}` },
   ];
 }
 
